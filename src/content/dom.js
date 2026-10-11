@@ -182,11 +182,13 @@
       }
 
       const childElements = getElementChildren(current);
+      const hasGrokAction = childElements.some((child) => nodeMatchesOrContains(child, SELECTORS.grokButton));
+      const allChildrenHaveButtons = childElements.every((child) => subtreeContainsButton(child));
 
       if (
         childElements.length > 1
         && childElements.every((child) => !isTweetActionRowBoundary(child))
-        && childElements.every((child) => subtreeContainsButton(child))
+        && (hasGrokAction || allChildrenHaveButtons)
         && childElements.every((child) => child.tagName !== 'button' && child.tagName !== 'BUTTON')
       ) {
         return current;
@@ -203,11 +205,14 @@
     const actionRowChildren = getElementChildren(actionRowContainer);
 
     if (actionRowChildren.length > 1) {
-      return actionRowChildren.find((child) => nodeMatchesOrContains(child, SELECTORS.grokButton))
-        || actionRowChildren[0];
+      const grokWrapper = actionRowChildren.find((child) => nodeMatchesOrContains(child, SELECTORS.grokButton));
+
+      if (grokWrapper) {
+        return grokWrapper;
+      }
     }
 
-    return actionRowContainer;
+    return caretButton?.parentElement || actionRowContainer;
   }
 
   function findAncestorTweet(node) {

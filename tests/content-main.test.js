@@ -3647,6 +3647,97 @@ test('attachButtonToTweet does not escape header actions when tweet body contain
   assert.equal(localButtonGroup.children[1], caretButton);
 });
 
+test('attachButtonToTweet inserts native button into Grok wrapper when post contains Subscribe button and tooltip description', (t) => {
+  const { createdElements, documentRef } = createDocumentStub();
+  const { caretButton, leadingAction, leadingActionButton, localButtonGroup, parentElement, tweetNode } = createTweetNode();
+
+  const subscribeButton = createDomElement({
+    nodeType: 1,
+    tagName: 'BUTTON',
+    matches(selector) {
+      return selector === 'button';
+    }
+  });
+  const subscribeAction = {
+    nodeType: 1,
+    children: [subscribeButton],
+    matches() {
+      return false;
+    },
+    querySelector(selector) {
+      return selector === 'button' ? subscribeButton : null;
+    }
+  };
+  subscribeButton.parentElement = subscribeAction;
+
+  const subscribeDescription = createDomElement({
+    nodeType: 1,
+    tagName: 'DIV',
+    textContent: 'Click to Subscribe to IntCyberDigest'
+  });
+
+  parentElement.children = [subscribeAction, subscribeDescription, leadingAction, parentElement.children[1]];
+  subscribeAction.parentElement = parentElement;
+  subscribeDescription.parentElement = parentElement;
+
+  useGlobalOverrides(t, { document: documentRef });
+  setCurrentNativeButtonStyle(PAGE_BLOCK_BUTTON_STYLES.icon);
+
+  attachButtonToTweet(tweetNode);
+
+  assert.equal(createdElements.length, 1);
+  assert.equal(leadingAction.children[0], createdElements[0]);
+  assert.equal(leadingAction.children[1], leadingActionButton);
+  assert.equal(localButtonGroup.children[0], caretButton);
+});
+
+test('attachButtonToTweet falls back to caret parent when post contains Subscribe button but Grok is absent', (t) => {
+  const { createdElements, documentRef } = createDocumentStub();
+  const { caretButton, localButtonGroup, parentElement, tweetNode } = createTweetNode('Felixmfdo', {
+    includeLeadingAction: false
+  });
+
+  const subscribeButton = createDomElement({
+    nodeType: 1,
+    tagName: 'BUTTON',
+    matches(selector) {
+      return selector === 'button';
+    }
+  });
+  const subscribeAction = {
+    nodeType: 1,
+    children: [subscribeButton],
+    matches() {
+      return false;
+    },
+    querySelector(selector) {
+      return selector === 'button' ? subscribeButton : null;
+    }
+  };
+  subscribeButton.parentElement = subscribeAction;
+
+  const subscribeDescription = createDomElement({
+    nodeType: 1,
+    tagName: 'DIV',
+    textContent: 'Click to Subscribe to IntCyberDigest'
+  });
+
+  parentElement.children = [subscribeAction, subscribeDescription, parentElement.children[0]];
+  subscribeAction.parentElement = parentElement;
+  subscribeDescription.parentElement = parentElement;
+
+  useGlobalOverrides(t, { document: documentRef });
+  setCurrentNativeButtonStyle(PAGE_BLOCK_BUTTON_STYLES.icon);
+
+  attachButtonToTweet(tweetNode);
+
+  assert.equal(createdElements.length, 1);
+  assert.equal(localButtonGroup.children[0], createdElements[0]);
+  assert.equal(localButtonGroup.children[1], caretButton);
+  assert.equal(subscribeAction.children.length, 1);
+  assert.equal(subscribeAction.children[0], subscribeButton);
+});
+
 test('SELECTORS.grokButton matches localized Grok buttons', () => {
   assert.equal(SELECTORS.grokButton, 'button[aria-label*="Grok"]');
 });
