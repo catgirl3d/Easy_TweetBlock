@@ -39,4 +39,4 @@ Easy TweetBlock is an independent extension and is not affiliated with, endorsed
 
 - Data collection: none. The extension does not collect or transmit any data, and nothing is sent to the developer or third parties.
 - Required permissions: access to x.com and twitter.com (shown as 2 domains), local storage for username lists and settings, and scripting to add the block controls to X pages.
-- Support site: https://feedback.lisova-minds.pro/
+- Support site: https://feedback.lisova-minds.de/

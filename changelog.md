@@ -9,6 +9,9 @@ Sections are ordered by version, newest first.
 #### Ad filtering
 - Hide + block no longer blocks @grok. Grok's promoted posts are still hidden, but the account itself stays unblocked, so Grok's replies keep showing up on X. If an earlier version already blocked @grok, unblock it on X; its entry stays in the ad block history.
 
+#### Popup
+- The "Report an Issue" link in the popup footer now opens the new support site at feedback.lisova-minds.de.
+
 ### Fixed
 #### Block button
 - The block button no longer lands in the wrong place in the post header on posts that also show a Subscribe button, with or without the Grok button next to it.
