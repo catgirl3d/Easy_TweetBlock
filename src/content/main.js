@@ -671,6 +671,10 @@
     });
   }
 
+  // Ads from these accounts are still hidden, but their authors are never
+  // auto-blocked: blocking @grok hides Grok's replies across X.
+  const AD_AUTO_BLOCK_EXEMPT_USERNAMES = new Set(['grok']);
+
   let isAdFilterModeResolved = false;
   let adFilterModeRevision = 0;
 
@@ -714,7 +718,7 @@
       : null;
     const normalizedUsername = typeof screenName === 'string' ? namespace.normalizeUsername(screenName) : null;
 
-    if (!normalizedUsername) {
+    if (!normalizedUsername || AD_AUTO_BLOCK_EXEMPT_USERNAMES.has(normalizedUsername)) {
       return false;
     }
 

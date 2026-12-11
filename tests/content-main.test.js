@@ -5800,6 +5800,24 @@ test('processNode hides an ad tweet without blocking when no author can be resol
   assert.deepEqual(blockCalls, []);
 });
 
+test('processNode hides a Grok ad without auto-blocking @grok in hide-and-block mode', async (t) => {
+  const { documentRef } = createDocumentStub();
+  const { tweetNode } = createTweetNode('Grok', {
+    adLabel: true,
+    profileLink: createAuthorLink('Grok')
+  });
+
+  useGlobalOverrides(t, { document: documentRef });
+  const blockCalls = installAdBlockRecorder(t);
+  setCurrentAdFilterMode(AD_FILTER_MODES.hideAndBlock);
+
+  processNode(tweetNode, documentRef);
+  await flushAsyncWork();
+
+  assert.equal(tweetNode.getAttribute(AD_HIDDEN_ATTRIBUTE), 'true');
+  assert.deepEqual(blockCalls, []);
+});
+
 test('processNode never blocks a quoted author when the tweet permalink points elsewhere', async (t) => {
   const { documentRef } = createDocumentStub();
   const { tweetNode } = createTweetNode('AdOwner', {

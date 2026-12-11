@@ -1,4 +1,17 @@
-# Changelog
+# Easy TweetBlock Changelog
+
+Release history and notable changes for Easy TweetBlock.
+Sections are ordered by version, newest first.
+
+## v0.3.1 (unreleased)
+
+### Changed
+#### Ad filtering
+- Hide + block no longer blocks @grok. Grok's promoted posts are still hidden, but the account itself stays unblocked, so Grok's replies keep showing up on X. If an earlier version already blocked @grok, unblock it on X; its entry stays in the ad block history.
+
+### Fixed
+#### Block button
+- The block button no longer lands in the wrong place in the post header on posts that also show a Subscribe button, with or without the Grok button next to it.
 
 ## v0.3.0 - 2026-10-09
 
