@@ -1,16 +1,16 @@
-# Easy TweetBlock — Firefox add-on listing
+# Firefox add-on listing: Easy TweetBlock — One-Click Twitter/X Blocker
 
 ## Name
 
-Easy TweetBlock
+Easy TweetBlock — One-Click Twitter/X Blocker
 
 ## Summary
 
-Quickly block unwanted accounts on X, hide promoted posts, and manage local username lists with controlled batch actions
+Block unwanted accounts on X (Twitter) in one click, hide promoted posts and ads, and batch-block from local username lists
 
 ## Description
 
-Easy TweetBlock helps you take control of your X timeline by blocking unwanted accounts and hiding promoted posts.
+Easy TweetBlock helps you take control of your X (Twitter) timeline by blocking unwanted accounts and hiding promoted posts and ads.
 
 Block accounts directly from posts, profiles, and account lists with quick block buttons. Promoted posts are hidden from your timeline by default, and you can also enable automatic blocking of the accounts behind them.
 
@@ -19,7 +19,7 @@ For larger cleanups, create local username lists, import accounts from text, CSV
 Key features:
 
 - Quick block controls on supported X pages
-- **Ad blocking on X:** hides promoted posts (ads) from your timeline by default, with an option to automatically block their authors.
+- **Ad blocking on X (Twitter):** hides promoted posts (ads) from your timeline by default, with an option to automatically block their authors.
 - Multiple locally stored username lists
 - Import usernames from text, CSV, or JSON files
 - Preview followers and following before taking action
@@ -39,4 +39,5 @@ Easy TweetBlock is an independent extension and is not affiliated with, endorsed
 
 - Data collection: none. The extension does not collect or transmit any data, and nothing is sent to the developer or third parties.
 - Required permissions: access to x.com and twitter.com (shown as 2 domains), local storage for username lists and settings, and scripting to add the block controls to X pages.
+- Tags (Basic Information): twitter, x, block, blocker, ads, promoted posts, spam, social media.
 - Support site: https://feedback.lisova-minds.de/

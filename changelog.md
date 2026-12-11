@@ -3,6 +3,12 @@
 Release history and notable changes for Easy TweetBlock.
 Sections are ordered by version, newest first.
 
+## v0.3.2 (unreleased)
+
+### Changed
+#### Store listing
+- The extension is now listed as Easy TweetBlock — One-Click Twitter/X Blocker. The store summary now mentions X (Twitter), one-click blocking, promoted posts and ads, and batch blocking, making the extension easier to find in add-on search.
+
 ## v0.3.1 - 2026-12-11
 
 ### Changed

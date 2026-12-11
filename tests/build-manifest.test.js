@@ -22,7 +22,12 @@ test("buildManifest merges the Chrome overlay into the base manifest", () => {
   const manifest = buildManifest("chrome");
 
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.name, "Easy TweetBlock");
+  assert.equal(manifest.name, "Easy TweetBlock — One-Click Twitter/X Blocker");
+  assert.equal(
+    manifest.description,
+    "Block unwanted accounts on X (Twitter) in one click, hide promoted posts and ads, and batch-block from local username lists"
+  );
+  assert.equal(manifest.description.length <= 132, true);
   assert.equal("browser_specific_settings" in manifest, false);
   assert.equal(manifest.background.service_worker, "src/background/background-chrome.js");
   assert.deepEqual(manifest.host_permissions, [
