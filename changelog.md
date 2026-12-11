@@ -3,7 +3,7 @@
 Release history and notable changes for Easy TweetBlock.
 Sections are ordered by version, newest first.
 
-## v0.3.2 (unreleased)
+## v0.3.2 - 2026-12-11
 
 ### Changed
 #### Store listing

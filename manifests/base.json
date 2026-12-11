@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Easy TweetBlock — One-Click Twitter/X Blocker",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Block unwanted accounts on X (Twitter) in one click, hide promoted posts and ads, and batch-block from local username lists",
   "icons": {
     "16": "assets/extension/16.png",
