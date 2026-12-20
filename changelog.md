@@ -3,6 +3,16 @@
 Release history and notable changes for Easy TweetBlock.
 Sections are ordered by version, newest first.
 
+## v0.3.3 (unreleased)
+
+### Fixed
+#### Block button
+- The block button is back on the redesigned X: it appears on posts in the feed, on profile pages, and in follower, following, and search user lists, and one-click blocking works through X's updated menu and confirmation dialog.
+- The add-to-list and block buttons in user lists no longer leave an empty gap or squeeze the account details when X shows a hidden label next to the follow button.
+
+#### Ad filtering
+- Promoted posts are detected again on the redesigned X, so Hide and Hide + block work as before.
+
 ## v0.3.2 - 2026-12-11
 
 ### Changed

@@ -8,7 +8,8 @@
     BLOCK_BUTTON_ATTRIBUTE,
     BUTTON_ACTIONS,
     SELECTORS,
-    extractScreenNameFromHref
+    extractScreenNameFromHref,
+    queryOwnTweetElement
   } = namespace;
   const USER_CELL_ACTIONS_ATTRIBUTE = 'data-easy-tweetblock-user-cell-actions';
   const AD_HIDDEN_ATTRIBUTE = 'data-easy-tweetblock-ad-hidden';
@@ -145,81 +146,30 @@
     return findFirstManagedButton(rootNode, (node) => readManagedButtonAction(node) === action);
   }
 
-  function isTweetActionRowBoundary(node) {
-    if (!node || (node.nodeType !== 1 && node.nodeType !== 9)) {
-      return false;
-    }
-
-    if (
-      nodeMatchesOrContains(node, SELECTORS.tweetText)
-      || nodeMatchesOrContains(node, SELECTORS.profileLink)
-      || nodeMatchesOrContains(node, SELECTORS.avatarContainer)
-      || nodeMatchesOrContains(node, '[data-testid="User-Name"]')
-      || nodeMatchesOrContains(node, '[data-testid="reply"]')
-      || nodeMatchesOrContains(node, '[data-testid="tweet-text-show-more-link"]')
-    ) {
-      return true;
-    }
-
-    return Boolean(findFirstDescendant(node, (descendant) => (
-      typeof descendant.matches === 'function' && (
-        descendant.matches(SELECTORS.tweetText)
-        || descendant.matches(SELECTORS.profileLink)
-        || descendant.matches(SELECTORS.avatarContainer)
-        || descendant.matches('[data-testid="User-Name"]')
-        || descendant.matches('[data-testid="reply"]')
-        || descendant.matches('[data-testid="tweet-text-show-more-link"]')
-      )
-    )));
-  }
-
-  function findActionRowContainer(caretButton, tweet) {
-    let current = caretButton?.parentElement || null;
-
-    while (current && current !== tweet) {
-      if (isTweetActionRowBoundary(current)) {
-        break;
-      }
-
-      const childElements = getElementChildren(current);
-      const hasGrokAction = childElements.some((child) => nodeMatchesOrContains(child, SELECTORS.grokButton));
-      const allChildrenHaveButtons = childElements.every((child) => subtreeContainsButton(child));
-
-      if (
-        childElements.length > 1
-        && childElements.every((child) => !isTweetActionRowBoundary(child))
-        && (hasGrokAction || allChildrenHaveButtons)
-        && childElements.every((child) => child.tagName !== 'button' && child.tagName !== 'BUTTON')
-      ) {
-        return current;
-      }
-
-      current = current.parentElement || null;
-    }
-
+  function findPrimaryActionWrapper(caretButton) {
     return caretButton?.parentElement || null;
   }
 
-  function findPrimaryActionWrapper(caretButton, tweet) {
-    const actionRowContainer = findActionRowContainer(caretButton, tweet);
-    const actionRowChildren = getElementChildren(actionRowContainer);
-
-    if (actionRowChildren.length > 1) {
-      const grokWrapper = actionRowChildren.find((child) => nodeMatchesOrContains(child, SELECTORS.grokButton));
-
-      if (grokWrapper) {
-        return grokWrapper;
-      }
+  function isTweetArticleOwner(tweet) {
+    if (!tweet || typeof tweet.querySelector !== 'function') {
+      return true;
     }
 
-    return caretButton?.parentElement || actionRowContainer;
+    return Boolean(
+      queryOwnTweetElement(tweet, SELECTORS.caretButton)
+      || queryOwnTweetElement(tweet, SELECTORS.replyAction)
+    );
   }
 
   function findAncestorTweet(node) {
     let current = node?.nodeType === 1 ? node : node?.parentElement || null;
 
     while (current) {
-      if (typeof current.matches === 'function' && current.matches(SELECTORS.tweet)) {
+      if (
+        typeof current.matches === 'function'
+        && current.matches(SELECTORS.tweet)
+        && isTweetArticleOwner(current)
+      ) {
         return current;
       }
 
@@ -271,6 +221,29 @@
     return typeof node.matches === 'function' && node.matches('button');
   }
 
+  function isInteractiveElement(node) {
+    if (!node) {
+      return false;
+    }
+
+    if (isButtonElement(node)) {
+      return true;
+    }
+
+    if (typeof node.matches === 'function') {
+      return node.matches('a, [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="checkbox"], [role="switch"]');
+    }
+
+    const tagName = node.tagName;
+    const role = node.getAttribute?.('role');
+
+    return tagName === 'A'
+      || tagName === 'a'
+      || role === 'button'
+      || role === 'link'
+      || role === 'menuitem';
+  }
+
   function normalizeAdLabelText(value) {
     return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().toLowerCase() : '';
   }
@@ -298,38 +271,62 @@
   }
 
   function isAdLabelElement(node) {
-    if (!node || node.nodeType !== 1 || isButtonElement(node)) {
+    if (!node || node.nodeType !== 1 || isInteractiveElement(node)) {
+      return false;
+    }
+
+    const childElements = getElementChildren(node);
+
+    if (childElements.some((child) => normalizeAdLabelText(child.textContent))) {
       return false;
     }
 
     return AD_LABEL_TEXTS.has(normalizeAdLabelText(node.textContent));
   }
 
+  function findAdLabelInHeader(rootNode, skipSubtrees) {
+    for (const child of getElementChildren(rootNode)) {
+      if (skipSubtrees.includes(child) || isInteractiveElement(child)) {
+        continue;
+      }
+
+      if (isAdLabelElement(child)) {
+        return child;
+      }
+
+      const nestedMatch = findAdLabelInHeader(child, skipSubtrees);
+
+      if (nestedMatch) {
+        return nestedMatch;
+      }
+    }
+
+    return null;
+  }
+
   function findTweetAdLabel(tweet) {
-    const caretButton = tweet?.querySelector?.(SELECTORS.caretButton);
-    const tweetText = tweet?.querySelector?.(SELECTORS.tweetText) || null;
+    const caretButton = queryOwnTweetElement(tweet, SELECTORS.caretButton);
+    const tweetText = queryOwnTweetElement(tweet, SELECTORS.tweetText);
+    const authorBlock = queryOwnTweetElement(tweet, '[id$="-author"]');
 
     if (!caretButton) {
       return null;
     }
 
+    const skipSubtrees = [caretButton, authorBlock].filter(Boolean);
     let current = caretButton.parentElement || null;
 
     while (current && current !== tweet) {
-      // The header area is searched only up to the container that owns the
-      // post body: a post whose text is exactly "Ad" must not look like a label.
-      if (containsNode(current, tweetText)) {
+      // Search only the post header: stop before the container that owns the
+      // post body or the engagement bar so body text such as "Ad" is ignored.
+      if (containsNode(current, tweetText) || nodeMatchesOrContains(current, SELECTORS.actionBar)) {
         break;
       }
 
-      for (const child of getElementChildren(current)) {
-        if (child === caretButton || isButtonElement(child) || containsNode(child, caretButton)) {
-          continue;
-        }
+      const adLabel = findAdLabelInHeader(current, skipSubtrees);
 
-        if (isAdLabelElement(child)) {
-          return child;
-        }
+      if (adLabel) {
+        return adLabel;
       }
 
       current = current.parentElement || null;
@@ -343,7 +340,7 @@
   }
 
   function readTweetAuthorScreenName(tweet) {
-    const profileLink = tweet?.querySelector?.(SELECTORS.profileLink);
+    const profileLink = queryOwnTweetElement(tweet, SELECTORS.profileLink);
     const profileAuthor = extractScreenNameFromHref(
       profileLink?.getAttribute?.('href') || profileLink?.href || ''
     );
@@ -352,7 +349,7 @@
       return null;
     }
 
-    const permalink = tweet?.querySelector?.(SELECTORS.permalink);
+    const permalink = queryOwnTweetElement(tweet, SELECTORS.permalink);
     const permalinkAuthor = extractScreenNameFromHref(
       permalink?.getAttribute?.('href') || permalink?.href || ''
     );
@@ -394,10 +391,11 @@
   }
 
   function findUserCellActionButton(userCell) {
-    return findFirstDescendant(userCell, (node) => (
-      isButtonElement(node)
-      && node.getAttribute?.(BLOCK_BUTTON_ATTRIBUTE) === null
-    ));
+    if (!userCell || typeof userCell.querySelector !== 'function') {
+      return null;
+    }
+
+    return userCell.querySelector(SELECTORS.userCellActionButton) || null;
   }
 
   function findUserCellActionBar(actionButton, userCell) {
@@ -450,8 +448,8 @@
       return;
     }
 
-    const existingButton = tweet.querySelector(`[${BLOCK_BUTTON_ATTRIBUTE}]`);
-    const caretButton = tweet.querySelector(SELECTORS.caretButton);
+    const existingButton = queryOwnTweetElement(tweet, `[${BLOCK_BUTTON_ATTRIBUTE}]`);
+    const caretButton = queryOwnTweetElement(tweet, SELECTORS.caretButton);
 
     if (!caretButton?.parentElement) {
       return;
@@ -463,7 +461,7 @@
       return;
     }
 
-    const actionWrapper = findPrimaryActionWrapper(caretButton, tweet);
+    const actionWrapper = findPrimaryActionWrapper(caretButton);
 
     if (!actionWrapper || typeof actionWrapper.insertBefore !== 'function') {
       return;
@@ -473,12 +471,22 @@
     const firstActionWrapperChild = actionWrapper.firstElementChild
       || actionWrapperChildren[0]
       || null;
+    const nativeButtonIndex = actionWrapperChildren.indexOf(nativeButton);
+    const caretButtonIndex = actionWrapperChildren.indexOf(caretButton);
+    const isPlacedNextToCaret = nativeButton.parentElement === actionWrapper
+      && caretButtonIndex !== -1
+      && nativeButtonIndex === caretButtonIndex - 1;
+    const isPlacedAtStartWithoutCaret = caretButtonIndex === -1
+      && nativeButton.parentElement === actionWrapper
+      && firstActionWrapperChild === nativeButton;
 
-    if (nativeButton.parentElement === actionWrapper && firstActionWrapperChild === nativeButton) {
+    if (isPlacedNextToCaret || isPlacedAtStartWithoutCaret) {
       return;
     }
 
-    const referenceNode = actionWrapperChildren.find((child) => child !== nativeButton) || null;
+    const referenceNode = caretButtonIndex !== -1
+      ? caretButton
+      : (actionWrapperChildren.find((child) => child !== nativeButton) || null);
 
     actionWrapper.insertBefore(nativeButton, referenceNode);
   }
@@ -562,7 +570,10 @@
       return;
     }
 
-    const actionWrapper = findDirectChildAncestor(actionBar, actionButton) || actionButton.parentElement || null;
+    const directChild = findDirectChildAncestor(actionBar, actionButton);
+    const actionWrapper = directChild === actionButton
+      ? actionBar
+      : (directChild || actionButton.parentElement || null);
 
     if (!actionWrapper || typeof actionWrapper.insertBefore !== 'function') {
       return;
@@ -572,10 +583,11 @@
       actionWrapper.setAttribute(USER_CELL_ACTIONS_ATTRIBUTE, 'true');
     }
 
+    const actionButtonContainer = findDirectChildAncestor(actionWrapper, actionButton) || actionButton;
     const actionWrapperChildren = getElementChildren(actionWrapper);
     const listButtonIndex = actionWrapperChildren.indexOf(listButton);
     const nativeButtonIndex = actionWrapperChildren.indexOf(nativeButton);
-    const actionButtonIndex = actionWrapperChildren.indexOf(actionButton);
+    const actionButtonIndex = actionWrapperChildren.indexOf(actionButtonContainer);
 
     if (nativeButton) {
       syncUserCellBlockButtonVisibility(nativeButton, actionButton);
@@ -594,12 +606,24 @@
     }
 
     if (nativeButton) {
-      actionWrapper.insertBefore(nativeButton, actionButton);
+      actionWrapper.insertBefore(nativeButton, actionButtonContainer);
     }
 
     if (listButton) {
-      actionWrapper.insertBefore(listButton, nativeButton || actionButton);
+      actionWrapper.insertBefore(listButton, nativeButton || actionButtonContainer);
     }
+  }
+
+  function isOwnedTweetCandidate(node) {
+    if (!node) {
+      return false;
+    }
+
+    if (typeof node.matches !== 'function') {
+      return true;
+    }
+
+    return node.matches(SELECTORS.tweet) && isTweetArticleOwner(node);
   }
 
   function collectTweets(rootNode) {
@@ -609,11 +633,17 @@
 
     const tweets = [];
 
-    if (typeof rootNode.matches === 'function' && rootNode.matches(SELECTORS.tweet)) {
+    if (
+      typeof rootNode.matches === 'function'
+      && rootNode.matches(SELECTORS.tweet)
+      && isTweetArticleOwner(rootNode)
+    ) {
       tweets.push(rootNode);
     }
 
-    return tweets.concat(Array.from(rootNode.querySelectorAll(SELECTORS.tweet)));
+    return tweets.concat(
+      Array.from(rootNode.querySelectorAll(SELECTORS.tweet)).filter(isOwnedTweetCandidate)
+    );
   }
 
   function collectUserCells(rootNode) {
@@ -639,7 +669,11 @@
 
     if (
       !isOwnButton
-      && (nodeMatchesOrContains(rootNode, SELECTORS.grokButton) || nodeMatchesOrContains(rootNode, SELECTORS.caretButton))
+      && (
+        nodeMatchesOrContains(rootNode, SELECTORS.grokButton)
+        || nodeMatchesOrContains(rootNode, SELECTORS.caretButton)
+        || nodeMatchesOrContains(rootNode, SELECTORS.replyAction)
+      )
     ) {
       const ancestorTweet = findAncestorTweet(rootNode);
 
@@ -690,17 +724,16 @@
     findAncestorUserCell,
     findManagedButtonByAction,
     findProfileActionBar,
-    findActionRowContainer,
     findPrimaryActionWrapper,
     findUserCellActionBar,
+    findUserCellActionButton,
     isAdTweet,
     readTweetAuthorScreenName,
     setAdTweetHidden,
     USER_CELL_ACTIONS_ATTRIBUTE,
     getElementChildren,
     processNode,
-    subtreeContainsButton,
-    isTweetActionRowBoundary
+    subtreeContainsButton
   };
 
   Object.assign(namespace, domExports);

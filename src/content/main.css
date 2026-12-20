@@ -69,16 +69,21 @@
   font-size: 14px;
 }
 
-[data-easy-tweetblock-button][data-kind="native"][data-surface="profile"] {
-  margin-bottom: 12px;
-}
-
 [data-easy-tweetblock-user-cell-actions] {
   align-items: center !important;
   display: inline-flex !important;
   flex-direction: row !important;
   flex-shrink: 0 !important;
   justify-content: flex-end !important;
+}
+
+[data-easy-tweetblock-user-cell-actions] > [aria-hidden="true"] {
+  display: none !important;
+}
+
+[data-easy-tweetblock-user-cell-actions] > button[data-slot="xds-button"] {
+  justify-content: center !important;
+  min-width: 100px !important;
 }
 
 [data-easy-tweetblock-button][data-kind="native"][data-surface="profile"] {

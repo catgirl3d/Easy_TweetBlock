@@ -5,6 +5,7 @@ const test = require('node:test');
 
 const sharedBlocklist = require('../src/shared/blocklist.js');
 const sharedContent = require('../src/content/shared.js');
+const contentDom = require('../src/content/dom.js');
 const {
   createFollowerBlockCandidates,
   normalizeFollowerBlockCandidate
@@ -426,6 +427,22 @@ function createStorageExtensionApi(initialStore = {}) {
 }
 
 function createTweetNode(screenName = 'Felixmfdo', options = {}) {
+  const replyButton = createDomElement({
+    nodeType: 1,
+    tagName: 'BUTTON',
+    matches(selector) {
+      return selector === 'button';
+    }
+  });
+  const replyAction = {
+    nodeType: 1,
+    children: [replyButton],
+    querySelector(selector) {
+      return selector === 'button' ? replyButton : null;
+    }
+  };
+  replyButton.parentElement = replyAction;
+
   const leadingActionButton = createDomElement({
     nodeType: 1,
     tagName: 'BUTTON',
@@ -433,61 +450,6 @@ function createTweetNode(screenName = 'Felixmfdo', options = {}) {
       return selector === 'button' || selector === SELECTORS.grokButton;
     }
   });
-  const caretButton = createDomElement({
-    nodeType: 1,
-    tagName: 'BUTTON',
-    matches(selector) {
-      return selector === 'button' || selector === SELECTORS.caretButton;
-    }
-  });
-  const adLabelNode = options.adLabel
-    ? createDomElement({
-      nodeType: 1,
-      tagName: 'DIV',
-      textContent: options.adLabelText || 'Ad'
-    })
-    : null;
-  const bodyTextNode = options.bodyText
-    ? createDomElement({
-      nodeType: 1,
-      tagName: 'DIV',
-      textContent: options.bodyText
-    })
-    : null;
-  const metadataColumn = {
-    nodeType: 1,
-    children: [],
-    querySelector() {
-      return null;
-    }
-  };
-  const localButtonGroup = {
-    nodeType: 1,
-    get firstElementChild() {
-      return localButtonGroup.children[0] || null;
-    },
-    children: [caretButton],
-    appendChild(child) {
-      insertChildBefore(localButtonGroup, child, null);
-    },
-    insertBefore(child, referenceNode) {
-      insertChildBefore(localButtonGroup, child, referenceNode);
-    }
-  };
-  const localButtonGroupWrapper = {
-    nodeType: 1,
-    children: [localButtonGroup],
-    querySelector(selector) {
-      return selector === 'button' ? caretButton : null;
-    }
-  };
-  const trailingAction = {
-    nodeType: 1,
-    children: adLabelNode ? [adLabelNode, localButtonGroupWrapper] : [localButtonGroupWrapper],
-    querySelector(selector) {
-      return selector === 'button' ? caretButton : null;
-    }
-  };
   const leadingAction = {
     nodeType: 1,
     get firstElementChild() {
@@ -498,47 +460,129 @@ function createTweetNode(screenName = 'Felixmfdo', options = {}) {
       insertChildBefore(leadingAction, child, referenceNode);
     },
     querySelector(selector) {
-      return selector === 'button' || selector === SELECTORS.grokButton ? leadingActionButton : null;
+      if (selector === 'button' || selector === SELECTORS.grokButton) {
+        return leadingActionButton;
+      }
+
+      return null;
     }
   };
-  const parentElement = {
+  leadingActionButton.parentElement = leadingAction;
+
+  const actionBar = {
     nodeType: 1,
     get firstElementChild() {
-      return parentElement.children[0] || null;
+      return actionBar.children[0] || null;
     },
-    children: options.includeLeadingAction === false ? [trailingAction] : [leadingAction, trailingAction],
+    children: options.includeLeadingAction === false ? [replyAction] : [replyAction, leadingAction],
     insertBefore(child, referenceNode) {
-      insertChildBefore(parentElement, child, referenceNode);
+      insertChildBefore(actionBar, child, referenceNode);
+    },
+    querySelector(selector) {
+      if (selector === SELECTORS.grokButton) {
+        return leadingAction.parentElement === actionBar
+          ? leadingAction.querySelector(selector)
+          : null;
+      }
+
+      if (selector === 'button') {
+        return replyButton;
+      }
+
+      return null;
     }
   };
-  const headerRow = {
+  replyAction.parentElement = actionBar;
+
+  if (options.includeLeadingAction !== false) {
+    leadingAction.parentElement = actionBar;
+  }
+
+  const caretButton = createDomElement({
     nodeType: 1,
-    children: [metadataColumn, parentElement],
+    tagName: 'BUTTON',
+    matches(selector) {
+      return selector === 'button' || selector === SELECTORS.caretButton;
+    }
+  });
+  const adLabelNode = options.adLabel
+    ? createDomElement({
+      nodeType: 1,
+      tagName: 'SPAN',
+      textContent: options.adLabelText || 'Ad'
+    })
+    : null;
+  const metadataColumn = {
+    nodeType: 1,
+    children: adLabelNode ? [adLabelNode] : [],
     querySelector() {
       return null;
     }
   };
-  const contentColumn = bodyTextNode
-    ? {
-      nodeType: 1,
-      children: [headerRow, bodyTextNode],
-      querySelector() {
-        return null;
-      }
-    }
-    : null;
-
-  metadataColumn.parentElement = headerRow;
-  leadingAction.parentElement = parentElement;
-  leadingActionButton.parentElement = leadingAction;
-  trailingAction.parentElement = parentElement;
-  localButtonGroupWrapper.parentElement = trailingAction;
-  localButtonGroup.parentElement = localButtonGroupWrapper;
-  caretButton.parentElement = localButtonGroup;
-  parentElement.parentElement = headerRow;
 
   if (adLabelNode) {
-    adLabelNode.parentElement = trailingAction;
+    adLabelNode.parentElement = metadataColumn;
+  }
+
+  const localButtonGroup = {
+    nodeType: 1,
+    get firstElementChild() {
+      return localButtonGroup.children[0] || null;
+    },
+    children: [caretButton],
+    insertBefore(child, referenceNode) {
+      insertChildBefore(localButtonGroup, child, referenceNode);
+    },
+    querySelector(selector) {
+      return selector === 'button' ? caretButton : null;
+    }
+  };
+  caretButton.parentElement = localButtonGroup;
+
+  const headerRow = {
+    nodeType: 1,
+    children: [metadataColumn, localButtonGroup],
+    querySelector() {
+      return null;
+    }
+  };
+  metadataColumn.parentElement = headerRow;
+  localButtonGroup.parentElement = headerRow;
+
+  const bodyTextNode = options.bodyText
+    ? createDomElement({
+      nodeType: 1,
+      tagName: 'DIV',
+      textContent: options.bodyText
+    })
+    : null;
+  const contentColumn = {
+    nodeType: 1,
+    children: bodyTextNode ? [headerRow, bodyTextNode, actionBar] : [headerRow, actionBar],
+    insertBefore(child, referenceNode) {
+      insertChildBefore(contentColumn, child, referenceNode);
+    },
+    querySelector(selector) {
+      if (selector === SELECTORS.actionBar) {
+        return actionBar;
+      }
+
+      if (selector === SELECTORS.grokButton) {
+        return actionBar.querySelector(selector);
+      }
+
+      if (selector === SELECTORS.tweetText) {
+        return bodyTextNode;
+      }
+
+      return null;
+    }
+  };
+  headerRow.parentElement = contentColumn;
+  actionBar.parentElement = contentColumn;
+
+  if (bodyTextNode) {
+    bodyTextNode.parentElement = contentColumn;
   }
 
   const attributes = {};
@@ -566,6 +610,14 @@ function createTweetNode(screenName = 'Felixmfdo', options = {}) {
 
       if (selector === SELECTORS.caretButton) {
         return caretButton;
+      }
+
+      if (selector === SELECTORS.actionBar) {
+        return actionBar;
+      }
+
+      if (selector === SELECTORS.grokButton) {
+        return actionBar.querySelector(selector);
       }
 
       if (selector === SELECTORS.permalink) {
@@ -599,22 +651,20 @@ function createTweetNode(screenName = 'Felixmfdo', options = {}) {
     querySelectorAll() {
       return [];
     },
-    children: contentColumn ? [contentColumn] : [headerRow]
+    children: [contentColumn]
   };
 
-  headerRow.parentElement = contentColumn || tweetNode;
-
-  if (contentColumn) {
-    contentColumn.parentElement = tweetNode;
-    bodyTextNode.parentElement = contentColumn;
-  }
+  contentColumn.parentElement = tweetNode;
 
   return {
+    actionBar,
     caretButton,
+    contentColumn,
     leadingAction,
     leadingActionButton,
     localButtonGroup,
-    parentElement,
+    replyAction,
+    replyButton,
     tweetNode
   };
 }
@@ -636,33 +686,12 @@ function createProfilePageDocument(screenName = 'Felixmfdo') {
       return selector === 'button' || selector === SELECTORS.profileActionsButton;
     }
   });
-  const messageButton = createDomElement({
-    nodeType: 1,
-    tagName: 'BUTTON',
-    matches(selector) {
-      return selector === 'button';
-    }
-  });
-  const followButton = createDomElement({
-    nodeType: 1,
-    tagName: 'BUTTON',
-    matches(selector) {
-      return selector === 'button';
-    }
-  });
-  const placementTracking = {
-    nodeType: 1,
-    children: [followButton],
-    querySelector(selector) {
-      return selector === 'button' ? followButton : null;
-    }
-  };
   const actionBar = {
     nodeType: 1,
     get firstElementChild() {
       return actionBar.children[0] || null;
     },
-    children: [moreButton, messageButton, placementTracking],
+    children: [moreButton],
     insertBefore(child, referenceNode) {
       insertChildBefore(actionBar, child, referenceNode);
     },
@@ -683,9 +712,6 @@ function createProfilePageDocument(screenName = 'Felixmfdo') {
   };
 
   moreButton.parentElement = actionBar;
-  messageButton.parentElement = actionBar;
-  placementTracking.parentElement = actionBar;
-  followButton.parentElement = placementTracking;
 
   documentRef.location = {
     origin: 'https://x.com',
@@ -715,10 +741,7 @@ function createProfilePageDocument(screenName = 'Felixmfdo') {
     actionBar,
     createdElements,
     documentRef,
-    followButton,
-    messageButton,
-    moreButton,
-    placementTracking
+    moreButton
   };
 }
 
@@ -727,7 +750,7 @@ function createUserCellNode(screenName = 'Felixmfdo') {
     nodeType: 1,
     tagName: 'BUTTON',
     matches(selector) {
-      return selector === 'button';
+      return selector === 'button' || selector === SELECTORS.userCellActionButton;
     }
   });
   const followButtonWrapper = createDomElement({
@@ -775,31 +798,18 @@ function createUserCellNode(screenName = 'Felixmfdo') {
 
   const userCell = {
     nodeType: 1,
-    tagName: 'BUTTON',
+    tagName: 'DIV',
     matches(selector) {
-      return selector === 'button' || selector === SELECTORS.userCell;
+      return selector === SELECTORS.userCell;
+    },
+    getAttribute(name) {
+      return name === 'data-href' ? `/${screenName}` : null;
     },
     querySelector(selector) {
-      if (selector === SELECTORS.permalink) {
-        return null;
-      }
-
-      if (selector === SELECTORS.profileLink) {
-        return {
-          getAttribute(name) {
-            return name === 'href' ? `/${screenName}` : null;
-          }
-        };
-      }
-
-      if (selector === SELECTORS.avatarContainer) {
-        return null;
-      }
-
-      return null;
+      return selector === SELECTORS.userCellActionButton ? followButton : null;
     },
-    querySelectorAll(selector) {
-      return selector === SELECTORS.userCell ? [] : [];
+    querySelectorAll() {
+      return [];
     },
     children: [actionRow]
   };
@@ -852,6 +862,27 @@ test('readScreenNameFromTweet prefers the tweet permalink', () => {
   assert.equal(readScreenNameFromTweet(tweet), 'Felixmfdo');
 });
 
+test('readScreenNameFromTweet reads the owner from a user cell data-href before any status link in its bio', () => {
+  const userCell = {
+    getAttribute(name) {
+      return name === 'data-href' ? '/Felixmfdo' : null;
+    },
+    querySelector(selector) {
+      if (selector === SELECTORS.permalink) {
+        return {
+          getAttribute(name) {
+            return name === 'href' ? '/SomebodyElse/status/2072691291956068443' : null;
+          }
+        };
+      }
+
+      return null;
+    }
+  };
+
+  assert.equal(readScreenNameFromTweet(userCell), 'Felixmfdo');
+});
+
 test('readScreenNameFromTweet falls back to the profile link', () => {
   const tweet = createTweetStub({
     [SELECTORS.profileLink]: {
@@ -864,16 +895,118 @@ test('readScreenNameFromTweet falls back to the profile link', () => {
   assert.equal(readScreenNameFromTweet(tweet), 'Felixmfdo');
 });
 
-test('readScreenNameFromTweet falls back to avatar data-testid', () => {
+test('readScreenNameFromTweet falls back to the avatar alt text', () => {
   const tweet = createTweetStub({
     [SELECTORS.avatarContainer]: {
       getAttribute(name) {
-        return name === 'data-testid' ? 'UserAvatar-Container-Felixmfdo' : null;
+        return name === 'alt' ? '@Felixmfdo' : null;
       }
     }
   });
 
   assert.equal(readScreenNameFromTweet(tweet), 'Felixmfdo');
+});
+
+test('readScreenNameFromTweet skips a quoted tweet permalink and uses the outer profile link', () => {
+  const nestedArticle = { tagName: 'ARTICLE' };
+  const nestedPermalink = {
+    closest(selector) {
+      return selector === 'article' ? nestedArticle : null;
+    },
+    getAttribute(name) {
+      return name === 'href' ? '/QuotedAuthor/status/2' : null;
+    }
+  };
+  const nestedProfileLink = {
+    closest(selector) {
+      return selector === 'article' ? nestedArticle : null;
+    },
+    getAttribute(name) {
+      return name === 'href' ? '/QuotedAuthor' : null;
+    }
+  };
+  const outerProfileLink = {
+    closest(selector) {
+      return selector === 'article' ? tweet : null;
+    },
+    getAttribute(name) {
+      return name === 'href' ? '/OuterAuthor' : null;
+    }
+  };
+  const tweet = {
+    tagName: 'ARTICLE',
+    querySelectorAll(selector) {
+      if (selector === SELECTORS.permalink) {
+        return [nestedPermalink];
+      }
+
+      if (selector === SELECTORS.profileLink) {
+        return [nestedProfileLink, outerProfileLink];
+      }
+
+      return [];
+    },
+    querySelector(selector) {
+      if (selector === SELECTORS.permalink) {
+        return nestedPermalink;
+      }
+
+      if (selector === SELECTORS.profileLink) {
+        return outerProfileLink;
+      }
+
+      return null;
+    }
+  };
+
+  assert.equal(readScreenNameFromTweet(tweet), 'OuterAuthor');
+});
+
+test('readTweetAuthorScreenName does not let a quoted tweet permalink hide the outer author', () => {
+  const nestedArticle = { tagName: 'ARTICLE' };
+  const nestedPermalink = {
+    closest(selector) {
+      return selector === 'article' ? nestedArticle : null;
+    },
+    getAttribute(name) {
+      return name === 'href' ? '/QuotedAuthor/status/2' : null;
+    }
+  };
+  const outerProfileLink = {
+    closest(selector) {
+      return selector === 'article' ? tweet : null;
+    },
+    getAttribute(name) {
+      return name === 'href' ? '/OuterAuthor' : null;
+    }
+  };
+  const tweet = {
+    tagName: 'ARTICLE',
+    querySelectorAll(selector) {
+      if (selector === SELECTORS.permalink) {
+        return [nestedPermalink];
+      }
+
+      if (selector === SELECTORS.profileLink) {
+        return [outerProfileLink];
+      }
+
+      return [];
+    },
+    querySelector(selector) {
+      if (selector === SELECTORS.permalink) {
+        return nestedPermalink;
+      }
+
+      if (selector === SELECTORS.profileLink) {
+        return outerProfileLink;
+      }
+
+      return null;
+    }
+  };
+
+  assert.equal(contentDom.readTweetAuthorScreenName(tweet), 'OuterAuthor');
 });
 
 test('readScreenNameFromProfilePage reads the username from the current profile path', () => {
@@ -1045,6 +1178,8 @@ test('content styles enforce row flex layout on user cell actions with !importan
   assert.match(contentCss, /\[data-easy-tweetblock-user-cell-actions\]\s*\{[^}]*flex-direction:\s*row\s*!important;/s);
   assert.match(contentCss, /\[data-easy-tweetblock-user-cell-actions\]\s*\{[^}]*flex-shrink:\s*0\s*!important;/s);
   assert.match(contentCss, /\[data-easy-tweetblock-user-cell-actions\]\s*\{[^}]*justify-content:\s*flex-end\s*!important;/s);
+  assert.match(contentCss, /\[data-easy-tweetblock-user-cell-actions\]\s*>\s*\[aria-hidden="true"\]\s*\{[^}]*display:\s*none\s*!important;/s);
+  assert.match(contentCss, /\[data-easy-tweetblock-user-cell-actions\]\s*>\s*button\[data-slot="xds-button"\]\s*\{[^}]*justify-content:\s*center\s*!important;[^}]*min-width:\s*100px\s*!important;/s);
 });
 
 test('setButtonState uses API-specific labels and titles for the experimental button', () => {
@@ -1355,6 +1490,81 @@ test('runNativeBlockFlow clicks the caret, block action, and confirmation button
       }
 
       return null;
+    }
+  });
+
+  assert.deepEqual(clickOrder, ['caret', 'menu', 'confirm']);
+});
+
+test('runNativeBlockFlow ignores destructive confirm buttons from unrelated dialogs', async () => {
+  const clickOrder = [];
+  const caretButton = {
+    click() {
+      clickOrder.push('caret');
+    }
+  };
+  const blockMenuItem = {
+    click() {
+      clickOrder.push('menu');
+    }
+  };
+  const otherConfirm = {
+    closest() {
+      return { textContent: 'Delete post? This cannot be undone.' };
+    },
+    click() {
+      clickOrder.push('other');
+    }
+  };
+  const blockConfirm = {
+    closest() {
+      return { textContent: 'Block @NASAKennedy? They will no longer be able to engage.' };
+    },
+    click() {
+      clickOrder.push('confirm');
+    }
+  };
+
+  await runNativeBlockFlow({
+    querySelector(selector) {
+      if (selector === SELECTORS.caretButton) {
+        return caretButton;
+      }
+
+      if (selector === SELECTORS.profileLink) {
+        return {
+          getAttribute(name) {
+            return name === 'href' ? '/NASAKennedy' : null;
+          }
+        };
+      }
+
+      if (selector === SELECTORS.permalink) {
+        return {
+          getAttribute(name) {
+            return name === 'href' ? '/NASAKennedy/status/1' : null;
+          }
+        };
+      }
+
+      return null;
+    }
+  }, {
+    querySelector(selector) {
+      if (selector === SELECTORS.blockMenuItem) {
+        return blockMenuItem;
+      }
+
+      if (selector === SELECTORS.blockConfirmButton) {
+        return otherConfirm;
+      }
+
+      return null;
+    },
+    querySelectorAll(selector) {
+      return selector === SELECTORS.blockConfirmButton
+        ? [otherConfirm, blockConfirm]
+        : [];
     }
   });
 
@@ -3534,9 +3744,9 @@ test('createUsernameSet deduplicates and normalizes usernames', () => {
   assert.equal(blocklistSet.size, 2);
 });
 
-test('attachButtonToTweet inserts the native button into the first action wrapper and uses icon style by default', (t) => {
+test('attachButtonToTweet inserts the native button next to the caret in the post header and uses icon style by default', (t) => {
   const { createdElements, documentRef } = createDocumentStub();
-  const { caretButton, leadingAction, leadingActionButton, localButtonGroup, parentElement, tweetNode } = createTweetNode();
+  const { actionBar, caretButton, leadingAction, leadingActionButton, localButtonGroup, replyAction, tweetNode } = createTweetNode();
 
   useGlobalOverrides(t, { document: documentRef });
   setCurrentNativeButtonStyle(PAGE_BLOCK_BUTTON_STYLES.icon);
@@ -3544,13 +3754,13 @@ test('attachButtonToTweet inserts the native button into the first action wrappe
   attachButtonToTweet(tweetNode);
 
   assert.equal(createdElements.length, 1);
-  assert.equal(parentElement.children[0], leadingAction);
-  assert.equal(leadingAction.children[0].dataset.kind, BUTTON_KINDS.native);
-  assert.equal(leadingAction.children[0].dataset.displayStyle, PAGE_BLOCK_BUTTON_STYLES.icon);
-  assert.match(getRenderedButtonIconPath(leadingAction.children[0]), /^M12 3\.75/);
-  assert.equal(leadingAction.children[1], leadingActionButton);
-  assert.equal(parentElement.children[1].querySelector('button'), caretButton);
-  assert.equal(localButtonGroup.children[0], caretButton);
+  assert.equal(actionBar.children[0], replyAction);
+  assert.equal(actionBar.children[1], leadingAction);
+  assert.equal(leadingAction.children[0], leadingActionButton);
+  assert.equal(localButtonGroup.children[0].dataset.kind, BUTTON_KINDS.native);
+  assert.equal(localButtonGroup.children[0].dataset.displayStyle, PAGE_BLOCK_BUTTON_STYLES.icon);
+  assert.match(getRenderedButtonIconPath(localButtonGroup.children[0]), /^M12 3\.75/);
+  assert.equal(localButtonGroup.children[1], caretButton);
 
   attachButtonToTweet({
     querySelector(selector) {
@@ -3565,9 +3775,45 @@ test('attachButtonToTweet inserts the native button into the first action wrappe
   assert.equal(createdElements.length, 1);
 });
 
-test('attachButtonToTweet moves an existing native button into the Grok action wrapper', (t) => {
+test('attachButtonToTweet ignores a caret that belongs to a quoted tweet inside the article', (t) => {
   const { createdElements, documentRef } = createDocumentStub();
-  const { caretButton, leadingAction, localButtonGroup, tweetNode } = createTweetNode();
+  const nestedArticle = { tagName: 'ARTICLE' };
+  const nestedCaret = {
+    closest(selector) {
+      return selector === 'article' ? nestedArticle : null;
+    }
+  };
+  const nestedWrapper = {
+    nodeType: 1,
+    children: [nestedCaret],
+    insertBefore(child) {
+      nestedWrapper.children.unshift(child);
+      child.parentElement = nestedWrapper;
+    }
+  };
+  nestedCaret.parentElement = nestedWrapper;
+  const tweet = {
+    tagName: 'ARTICLE',
+    querySelectorAll(selector) {
+      return selector === SELECTORS.caretButton ? [nestedCaret] : [];
+    },
+    querySelector(selector) {
+      return selector === SELECTORS.caretButton ? nestedCaret : null;
+    }
+  };
+
+  useGlobalOverrides(t, { document: documentRef });
+  setCurrentNativeButtonStyle(PAGE_BLOCK_BUTTON_STYLES.icon);
+
+  attachButtonToTweet(tweet);
+
+  assert.equal(createdElements.length, 0);
+  assert.deepEqual(nestedWrapper.children, [nestedCaret]);
+});
+
+test('attachButtonToTweet moves an existing native button from the engagement bar next to the caret in the post header', (t) => {
+  const { createdElements, documentRef } = createDocumentStub();
+  const { caretButton, leadingAction, leadingActionButton, localButtonGroup, tweetNode } = createTweetNode();
   const misplacedButton = createDomElement({
     nodeType: 1,
     tagName: 'BUTTON',
@@ -3578,18 +3824,89 @@ test('attachButtonToTweet moves an existing native button into the Grok action w
 
   useGlobalOverrides(t, { document: documentRef });
   misplacedButton.setAttribute(BLOCK_BUTTON_ATTRIBUTE, 'true');
-  localButtonGroup.insertBefore(misplacedButton, caretButton);
+  leadingAction.insertBefore(misplacedButton, leadingActionButton);
 
   attachButtonToTweet(tweetNode);
 
   assert.equal(createdElements.length, 0);
-  assert.equal(leadingAction.children[0], misplacedButton);
-  assert.equal(localButtonGroup.children[0], caretButton);
+  assert.equal(localButtonGroup.children[0], misplacedButton);
+  assert.equal(localButtonGroup.children[1], caretButton);
+  assert.equal(leadingAction.children[0], leadingActionButton);
 });
 
-test('attachButtonToTweet does not escape header actions when tweet body contains buttons and Grok is absent', (t) => {
+test('attachButtonToTweet places the native button immediately before the caret when the post header already has other actions', (t) => {
   const { createdElements, documentRef } = createDocumentStub();
-  const { caretButton, localButtonGroup, tweetNode } = createTweetNode('Felixmfdo', {
+  const { caretButton, localButtonGroup, tweetNode } = createTweetNode();
+  const followAction = createDomElement({
+    nodeType: 1,
+    tagName: 'SPAN',
+    textContent: 'Follow'
+  });
+  const explainAction = createDomElement({
+    nodeType: 1,
+    tagName: 'SPAN'
+  });
+  localButtonGroup.children = [followAction, explainAction, caretButton];
+  followAction.parentElement = localButtonGroup;
+  explainAction.parentElement = localButtonGroup;
+  caretButton.parentElement = localButtonGroup;
+
+  useGlobalOverrides(t, { document: documentRef });
+  setCurrentNativeButtonStyle(PAGE_BLOCK_BUTTON_STYLES.icon);
+
+  attachButtonToTweet(tweetNode);
+
+  assert.equal(createdElements.length, 1);
+  assert.equal(localButtonGroup.children[0], followAction);
+  assert.equal(localButtonGroup.children[1], explainAction);
+  assert.equal(localButtonGroup.children[2], createdElements[0]);
+  assert.equal(localButtonGroup.children[3], caretButton);
+
+  const insertCalls = [];
+  const originalInsertBefore = localButtonGroup.insertBefore;
+  localButtonGroup.insertBefore = (child, referenceNode) => {
+    insertCalls.push({ child, referenceNode });
+    originalInsertBefore(child, referenceNode);
+  };
+
+  attachButtonToTweet(tweetNode);
+
+  assert.equal(insertCalls.length, 0);
+});
+
+test('attachButtonToTweet moves the native button back next to the caret when other header actions appear before it', (t) => {
+  const { createdElements, documentRef } = createDocumentStub();
+  const { caretButton, localButtonGroup, tweetNode } = createTweetNode();
+
+  useGlobalOverrides(t, { document: documentRef });
+  setCurrentNativeButtonStyle(PAGE_BLOCK_BUTTON_STYLES.icon);
+
+  attachButtonToTweet(tweetNode);
+
+  const nativeButton = createdElements[0];
+  const followAction = createDomElement({
+    nodeType: 1,
+    tagName: 'SPAN',
+    textContent: 'Follow'
+  });
+  const explainAction = createDomElement({
+    nodeType: 1,
+    tagName: 'SPAN'
+  });
+  localButtonGroup.insertBefore(followAction, caretButton);
+  localButtonGroup.insertBefore(explainAction, caretButton);
+
+  assert.deepEqual(localButtonGroup.children, [nativeButton, followAction, explainAction, caretButton]);
+
+  attachButtonToTweet(tweetNode);
+
+  assert.equal(createdElements.length, 1);
+  assert.deepEqual(localButtonGroup.children, [followAction, explainAction, nativeButton, caretButton]);
+});
+
+test('attachButtonToTweet keeps the native button in the post header when the post body contains buttons and Grok is absent', (t) => {
+  const { createdElements, documentRef } = createDocumentStub();
+  const { actionBar, caretButton, localButtonGroup, replyAction, tweetNode } = createTweetNode('Felixmfdo', {
     includeLeadingAction: false,
     bodyText: 'Long tweet text'
   });
@@ -3598,44 +3915,12 @@ test('attachButtonToTweet does not escape header actions when tweet body contain
     nodeType: 1,
     tagName: 'BUTTON',
     matches(selector) {
-      return selector === 'button' || selector === '[data-testid="tweet-text-show-more-link"]';
+      return selector === 'button';
     }
   });
-  showMoreButton.setAttribute('data-testid', 'tweet-text-show-more-link');
-
-  const replyButton = createDomElement({
-    nodeType: 1,
-    tagName: 'BUTTON',
-    matches(selector) {
-      return selector === 'button' || selector === '[data-testid="reply"]';
-    }
-  });
-  replyButton.setAttribute('data-testid', 'reply');
-
-  const footerActions = {
-    nodeType: 1,
-    children: [replyButton],
-    matches() {
-      return false;
-    },
-    querySelector(selector) {
-      return selector === '[data-testid="reply"]' ? replyButton : null;
-    }
-  };
-
   const bodyTextNode = tweetNode.querySelector(SELECTORS.tweetText);
   bodyTextNode.children = [showMoreButton];
-  bodyTextNode.querySelector = (selector) => (
-    selector === '[data-testid="tweet-text-show-more-link"]' || selector === 'button' ? showMoreButton : null
-  );
-
-  const contentColumn = tweetNode.children[0];
-  contentColumn.children.push(footerActions);
-  contentColumn.querySelector = (selector) => {
-    if (selector === SELECTORS.tweetText) return bodyTextNode;
-    if (selector === '[data-testid="reply"]') return replyButton;
-    return null;
-  };
+  showMoreButton.parentElement = bodyTextNode;
 
   useGlobalOverrides(t, { document: documentRef });
   setCurrentNativeButtonStyle(PAGE_BLOCK_BUTTON_STYLES.icon);
@@ -3645,11 +3930,13 @@ test('attachButtonToTweet does not escape header actions when tweet body contain
   assert.equal(createdElements.length, 1);
   assert.equal(localButtonGroup.children[0], createdElements[0]);
   assert.equal(localButtonGroup.children[1], caretButton);
+  assert.equal(actionBar.children[0], replyAction);
+  assert.equal(bodyTextNode.children[0], showMoreButton);
 });
 
-test('attachButtonToTweet inserts native button into Grok wrapper when post contains Subscribe button and tooltip description', (t) => {
+test('attachButtonToTweet inserts the native button next to the caret when the post contains a Subscribe button and tooltip description', (t) => {
   const { createdElements, documentRef } = createDocumentStub();
-  const { caretButton, leadingAction, leadingActionButton, localButtonGroup, parentElement, tweetNode } = createTweetNode();
+  const { caretButton, contentColumn, leadingAction, leadingActionButton, localButtonGroup, tweetNode } = createTweetNode();
 
   const subscribeButton = createDomElement({
     nodeType: 1,
@@ -3676,9 +3963,9 @@ test('attachButtonToTweet inserts native button into Grok wrapper when post cont
     textContent: 'Click to Subscribe to IntCyberDigest'
   });
 
-  parentElement.children = [subscribeAction, subscribeDescription, leadingAction, parentElement.children[1]];
-  subscribeAction.parentElement = parentElement;
-  subscribeDescription.parentElement = parentElement;
+  contentColumn.children.unshift(subscribeAction, subscribeDescription);
+  subscribeAction.parentElement = contentColumn;
+  subscribeDescription.parentElement = contentColumn;
 
   useGlobalOverrides(t, { document: documentRef });
   setCurrentNativeButtonStyle(PAGE_BLOCK_BUTTON_STYLES.icon);
@@ -3686,14 +3973,14 @@ test('attachButtonToTweet inserts native button into Grok wrapper when post cont
   attachButtonToTweet(tweetNode);
 
   assert.equal(createdElements.length, 1);
-  assert.equal(leadingAction.children[0], createdElements[0]);
-  assert.equal(leadingAction.children[1], leadingActionButton);
-  assert.equal(localButtonGroup.children[0], caretButton);
+  assert.equal(localButtonGroup.children[0], createdElements[0]);
+  assert.equal(localButtonGroup.children[1], caretButton);
+  assert.equal(leadingAction.children[0], leadingActionButton);
 });
 
-test('attachButtonToTweet falls back to caret parent when post contains Subscribe button but Grok is absent', (t) => {
+test('attachButtonToTweet keeps the native button next to the caret when Grok is absent and the post contains a Subscribe button', (t) => {
   const { createdElements, documentRef } = createDocumentStub();
-  const { caretButton, localButtonGroup, parentElement, tweetNode } = createTweetNode('Felixmfdo', {
+  const { actionBar, caretButton, contentColumn, localButtonGroup, replyAction, tweetNode } = createTweetNode('Felixmfdo', {
     includeLeadingAction: false
   });
 
@@ -3722,9 +4009,9 @@ test('attachButtonToTweet falls back to caret parent when post contains Subscrib
     textContent: 'Click to Subscribe to IntCyberDigest'
   });
 
-  parentElement.children = [subscribeAction, subscribeDescription, parentElement.children[0]];
-  subscribeAction.parentElement = parentElement;
-  subscribeDescription.parentElement = parentElement;
+  contentColumn.children.unshift(subscribeAction, subscribeDescription);
+  subscribeAction.parentElement = contentColumn;
+  subscribeDescription.parentElement = contentColumn;
 
   useGlobalOverrides(t, { document: documentRef });
   setCurrentNativeButtonStyle(PAGE_BLOCK_BUTTON_STYLES.icon);
@@ -3734,16 +4021,13 @@ test('attachButtonToTweet falls back to caret parent when post contains Subscrib
   assert.equal(createdElements.length, 1);
   assert.equal(localButtonGroup.children[0], createdElements[0]);
   assert.equal(localButtonGroup.children[1], caretButton);
+  assert.equal(actionBar.children[0], replyAction);
   assert.equal(subscribeAction.children.length, 1);
   assert.equal(subscribeAction.children[0], subscribeButton);
 });
 
-test('SELECTORS.grokButton matches localized Grok buttons', () => {
-  assert.equal(SELECTORS.grokButton, 'button[aria-label*="Grok"]');
-});
-
 test('attachButtonToProfilePage inserts the native button before the profile actions trigger', (t) => {
-  const { actionBar, createdElements, documentRef, moreButton, messageButton } = createProfilePageDocument('281v6s1b5z51');
+  const { actionBar, createdElements, documentRef, moreButton } = createProfilePageDocument('281v6s1b5z51');
 
   useGlobalOverrides(t, { document: documentRef });
   setCurrentNativeButtonStyle(PAGE_BLOCK_BUTTON_STYLES.icon);
@@ -3754,7 +4038,6 @@ test('attachButtonToProfilePage inserts the native button before the profile act
   assert.equal(actionBar.children[0].dataset.kind, BUTTON_KINDS.native);
   assert.equal(actionBar.children[0].dataset.screenName, '281v6s1b5z51');
   assert.equal(actionBar.children[1], moreButton);
-  assert.equal(actionBar.children[2], messageButton);
 
   attachButtonToProfilePage(documentRef);
 
@@ -3786,6 +4069,89 @@ test('attachButtonToUserCell inserts list and block buttons into the follow acti
   assert.equal(actionRow.children[1], followButtonWrapper);
   assert.equal(followButtonWrapper.children[0].dataset.easyTweetblockAction, BUTTON_ACTIONS.saveToList);
   assert.equal(followButtonWrapper.children[1].dataset.easyTweetblockAction, BUTTON_ACTIONS.block);
+});
+
+test('attachButtonToUserCell inserts actions into a wrapper that already holds a sizing element next to the button', (t) => {
+  const { createdElements, documentRef } = createDocumentStub();
+  const { actionRow, followButton, followButtonWrapper, userCell } = createUserCellNode('NASA');
+  const sizingSpan = createDomElement({
+    nodeType: 1,
+    tagName: 'SPAN',
+    textContent: 'Unfollow'
+  });
+  followButtonWrapper.children = [sizingSpan, followButton];
+  sizingSpan.parentElement = followButtonWrapper;
+
+  useGlobalOverrides(t, { document: documentRef });
+  setCurrentNativeButtonStyle(PAGE_BLOCK_BUTTON_STYLES.icon);
+
+  attachButtonToUserCell(userCell, documentRef);
+
+  assert.equal(createdElements.length, 2);
+  assert.equal(actionRow.children[1], followButtonWrapper);
+  assert.equal(followButtonWrapper.getAttribute('data-easy-tweetblock-user-cell-actions'), 'true');
+  assert.equal(followButtonWrapper.children[0], sizingSpan);
+  assert.equal(followButtonWrapper.children[1].dataset.easyTweetblockAction, BUTTON_ACTIONS.saveToList);
+  assert.equal(followButtonWrapper.children[2].dataset.easyTweetblockAction, BUTTON_ACTIONS.block);
+  assert.equal(followButtonWrapper.children[3], followButton);
+});
+
+test('attachButtonToUserCell inserts actions before an inner wrapper when the follow button is nested deeper', (t) => {
+  const { createdElements, documentRef } = createDocumentStub();
+  const { actionRow, followButton, followButtonWrapper, userCell } = createUserCellNode('NASA');
+  const innerWrapper = createDomElement({
+    nodeType: 1,
+    tagName: 'SPAN'
+  });
+  innerWrapper.children = [followButton];
+  followButton.parentElement = innerWrapper;
+  followButtonWrapper.children = [innerWrapper];
+  innerWrapper.parentElement = followButtonWrapper;
+
+  useGlobalOverrides(t, { document: documentRef });
+  setCurrentNativeButtonStyle(PAGE_BLOCK_BUTTON_STYLES.icon);
+
+  attachButtonToUserCell(userCell, documentRef);
+
+  assert.equal(createdElements.length, 2);
+  assert.equal(actionRow.children[1], followButtonWrapper);
+  assert.equal(followButtonWrapper.getAttribute('data-easy-tweetblock-user-cell-actions'), 'true');
+  assert.deepEqual(followButtonWrapper.children, [createdElements[0], createdElements[1], innerWrapper]);
+  assert.deepEqual(innerWrapper.children, [followButton]);
+});
+
+test('attachButtonToUserCell targets the follow button even when another X button appears first in the row', (t) => {
+  const { createdElements, documentRef } = createDocumentStub();
+  const { actionRow, followButton, followButtonWrapper, userCell } = createUserCellNode('NASA');
+  const messageButton = createDomElement({
+    nodeType: 1,
+    tagName: 'BUTTON',
+    matches(selector) {
+      return selector === 'button';
+    }
+  });
+  const messageWrapper = {
+    nodeType: 1,
+    children: [messageButton],
+    querySelector(selector) {
+      return selector === 'button' ? messageButton : null;
+    }
+  };
+  messageButton.parentElement = messageWrapper;
+  actionRow.children.unshift(messageWrapper);
+  messageWrapper.parentElement = actionRow;
+
+  useGlobalOverrides(t, { document: documentRef });
+  setCurrentNativeButtonStyle(PAGE_BLOCK_BUTTON_STYLES.icon);
+
+  attachButtonToUserCell(userCell, documentRef);
+
+  assert.equal(createdElements.length, 2);
+  assert.equal(followButtonWrapper.children[0].dataset.easyTweetblockAction, BUTTON_ACTIONS.saveToList);
+  assert.equal(followButtonWrapper.children[1].dataset.easyTweetblockAction, BUTTON_ACTIONS.block);
+  assert.equal(followButtonWrapper.children[2], followButton);
+  assert.equal(messageWrapper.children.length, 1);
+  assert.equal(messageWrapper.children[0], messageButton);
 });
 
 test('attachButtonToUserCell hides the custom block button when the native action is already blocked', (t) => {
@@ -4045,6 +4411,98 @@ test('collectTweets returns the root tweet and nested tweet descendants', () => 
   assert.deepEqual(collectTweets({}), []);
 });
 
+test('collectTweets excludes a quoted article nested inside another tweet article', () => {
+  const outerCaret = {
+    closest(selector) {
+      return selector === 'article' ? outerTweet : null;
+    }
+  };
+  const outerTweet = {
+    tagName: 'ARTICLE',
+    matches(selector) {
+      return selector === SELECTORS.tweet;
+    },
+    querySelectorAll(selector) {
+      if (selector === SELECTORS.tweet) {
+        return [nestedArticle];
+      }
+
+      if (selector === SELECTORS.caretButton) {
+        return [outerCaret];
+      }
+
+      return [];
+    },
+    querySelector(selector) {
+      return selector === SELECTORS.caretButton ? outerCaret : null;
+    }
+  };
+  const quoteWrapper = {
+    tagName: 'DIV',
+    parentElement: outerTweet
+  };
+  const nestedArticle = {
+    tagName: 'ARTICLE',
+    parentElement: quoteWrapper,
+    matches(selector) {
+      return selector === SELECTORS.tweet;
+    },
+    querySelectorAll() {
+      return [];
+    },
+    querySelector() {
+      return null;
+    }
+  };
+  outerTweet.parentElement = null;
+
+  assert.deepEqual(collectTweets(outerTweet), [outerTweet]);
+});
+
+test('collectTweets keeps the original tweet nested in a repost wrapper and excludes the wrapper without its own caret', () => {
+  const originalCaret = {
+    closest(selector) {
+      return selector === 'article' ? originalTweet : null;
+    }
+  };
+  const repostWrapper = {
+    tagName: 'ARTICLE',
+    matches(selector) {
+      return selector === SELECTORS.tweet;
+    },
+    querySelectorAll(selector) {
+      if (selector === SELECTORS.tweet) {
+        return [originalTweet];
+      }
+
+      if (selector === SELECTORS.caretButton) {
+        return [originalCaret];
+      }
+
+      return [];
+    },
+    querySelector(selector) {
+      return selector === SELECTORS.caretButton ? originalCaret : null;
+    }
+  };
+  const originalTweet = {
+    tagName: 'ARTICLE',
+    parentElement: repostWrapper,
+    matches(selector) {
+      return selector === SELECTORS.tweet;
+    },
+    querySelectorAll(selector) {
+      return selector === SELECTORS.caretButton ? [originalCaret] : [];
+    },
+    querySelector(selector) {
+      return selector === SELECTORS.caretButton ? originalCaret : null;
+    }
+  };
+  repostWrapper.parentElement = null;
+
+  assert.deepEqual(collectTweets(repostWrapper), [originalTweet]);
+});
+
 test('collectUserCells returns the root user cell and nested user cell descendants', () => {
   const nestedUserCell = { id: 'nested-user-cell' };
   const rootNode = {
@@ -4096,6 +4554,22 @@ test('processNode promotes nested follow-button mutations back to the parent use
   assert.equal(followButtonWrapper.children[1].dataset.easyTweetblockAction, BUTTON_ACTIONS.block);
   assert.equal(followButton.parentElement, followButtonWrapper);
   assert.equal(userCell.children[0], actionRow);
+});
+
+test('processNode attaches the block button when a reply action is added to an article without role none later', (t) => {
+  const { createdElements, documentRef } = createDocumentStub();
+  const { caretButton, localButtonGroup, replyAction, tweetNode } = createTweetNode('LateReplyAuthor');
+  replyAction.matches = (selector) => selector === SELECTORS.replyAction;
+  replyAction.querySelectorAll = () => [];
+
+  useGlobalOverrides(t, { document: documentRef });
+  setCurrentNativeButtonStyle(PAGE_BLOCK_BUTTON_STYLES.icon);
+
+  processNode(replyAction, documentRef);
+
+  assert.equal(createdElements.length, 1);
+  assert.equal(localButtonGroup.children[0], createdElements[0]);
+  assert.equal(localButtonGroup.children[1], caretButton);
 });
 
 test('createApiBlockButton marks success after a completed API block', async (t) => {
@@ -4306,16 +4780,7 @@ test('createUserCellBlockButton refuses to unblock when the user cell now shows 
 
   // Simulate X recycling the cell for a different account while our button
   // (and its cached restId) survives on the reused DOM node.
-  userCell.querySelector = (selector) => {
-    if (selector === SELECTORS.profileLink) {
-      return {
-        getAttribute(name) {
-          return name === 'href' ? '/bob' : null;
-        }
-      };
-    }
-    return null;
-  };
+  userCell.getAttribute = (name) => (name === 'data-href' ? '/bob' : null);
 
   button.click();
   await flushAsyncWork();
@@ -4790,7 +5255,7 @@ test('registerRuntimeMessageListener falls back to free chrome/browser globals w
 
 test('init installs styles, registers runtime messaging, and observes added tweets once', (t) => {
   const { documentRef } = createDocumentStub();
-  const { caretButton, leadingAction, localButtonGroup, parentElement, tweetNode } = createTweetNode();
+  const { actionBar, caretButton, leadingAction, localButtonGroup, replyAction, tweetNode } = createTweetNode();
   let observedConfig = null;
   let observerCallback = null;
   const runtimeListeners = [];
@@ -4857,12 +5322,12 @@ test('init installs styles, registers runtime messaging, and observes added twee
 
     observerCallback([{ addedNodes: [tweetNode] }]);
 
-    assert.equal(parentElement.children[0], leadingAction);
-    assert.equal(leadingAction.children[0].dataset.kind, BUTTON_KINDS.native);
-    assert.equal(leadingAction.children[0].dataset.displayStyle, PAGE_BLOCK_BUTTON_STYLES.text);
-    assert.equal(leadingAction.children[0].textContent, 'Block');
-    assert.equal(parentElement.children[1].querySelector('button'), caretButton);
-    assert.equal(localButtonGroup.children[0], caretButton);
+    assert.equal(actionBar.children[0], replyAction);
+    assert.equal(actionBar.children[1], leadingAction);
+    assert.equal(localButtonGroup.children[0].dataset.kind, BUTTON_KINDS.native);
+    assert.equal(localButtonGroup.children[0].dataset.displayStyle, PAGE_BLOCK_BUTTON_STYLES.text);
+    assert.equal(localButtonGroup.children[0].textContent, 'Block');
+    assert.equal(localButtonGroup.children[1], caretButton);
 
     init(globalRef);
 
@@ -4871,9 +5336,9 @@ test('init installs styles, registers runtime messaging, and observes added twee
   });
 });
 
-test('init repositions the native button when the Grok action appears after the caret', (t) => {
+test('init keeps the native button next to the caret when the Grok action appears later', (t) => {
   const { documentRef } = createDocumentStub();
-  const { caretButton, leadingAction, localButtonGroup, parentElement, tweetNode } = createTweetNode('Felixmfdo', {
+  const { actionBar, caretButton, leadingAction, leadingActionButton, localButtonGroup, replyAction, tweetNode } = createTweetNode('Felixmfdo', {
     includeLeadingAction: false
   });
   let observerCallback = null;
@@ -4918,12 +5383,16 @@ test('init repositions the native button when the Grok action appears after the 
 
   assert.equal(nativeButton.dataset.kind, BUTTON_KINDS.native);
   assert.equal(localButtonGroup.children[1], caretButton);
+  assert.equal(actionBar.children[0], replyAction);
 
-  parentElement.insertBefore(leadingAction, parentElement.firstElementChild);
+  actionBar.insertBefore(leadingAction, replyAction);
   observerCallback([{ addedNodes: [leadingAction] }]);
 
-  assert.equal(leadingAction.children[0], nativeButton);
-  assert.equal(localButtonGroup.children[0], caretButton);
+  assert.equal(localButtonGroup.children[0], nativeButton);
+  assert.equal(localButtonGroup.children[1], caretButton);
+  assert.equal(leadingAction.children[0], leadingActionButton);
+  assert.equal(actionBar.children[0], leadingAction);
+  assert.equal(actionBar.children[1], replyAction);
 });
 
 test('init adds the native block button to the profile action bar on initial page scan', (t) => {
@@ -5396,6 +5865,188 @@ test('isAdTweet detects localized ad labels used by X in other interface languag
 
     assert.equal(isAdTweet(tweetNode), true, `expected "${label}" to be detected as an ad label`);
   }
+});
+
+test('isAdTweet ignores an author display name that is literally Ad', () => {
+  const caretButton = createDomElement({
+    nodeType: 1,
+    tagName: 'BUTTON',
+    matches(selector) {
+      return selector === 'button' || selector === SELECTORS.caretButton;
+    }
+  });
+  const nameNode = createDomElement({ nodeType: 1, tagName: 'DIV', textContent: 'Ad' });
+  const authorBlock = createDomElement({ nodeType: 1, tagName: 'DIV', textContent: 'Ad' });
+  authorBlock.children = [nameNode];
+  nameNode.parentElement = authorBlock;
+  const caretWrapper = {
+    nodeType: 1,
+    children: [caretButton],
+    querySelector() {
+      return null;
+    }
+  };
+  caretButton.parentElement = caretWrapper;
+  const headerRow = {
+    nodeType: 1,
+    children: [authorBlock, caretWrapper],
+    querySelector() {
+      return null;
+    }
+  };
+  authorBlock.parentElement = headerRow;
+  caretWrapper.parentElement = headerRow;
+  const tweet = {
+    nodeType: 1,
+    querySelector(selector) {
+      if (selector === SELECTORS.caretButton) {
+        return caretButton;
+      }
+
+      if (selector === '[id$="-author"]') {
+        return authorBlock;
+      }
+
+      return null;
+    }
+  };
+  headerRow.parentElement = tweet;
+
+  assert.equal(isAdTweet(tweet), false);
+});
+
+function createHeaderTweetStub(headerChildren, caretButton, options = {}) {
+  const headerRow = {
+    nodeType: 1,
+    children: headerChildren,
+    querySelector() {
+      return null;
+    }
+  };
+
+  for (const child of headerChildren) {
+    child.parentElement = headerRow;
+  }
+
+  const tweet = {
+    nodeType: 1,
+    querySelector(selector) {
+      if (selector === SELECTORS.caretButton) {
+        return caretButton;
+      }
+
+      if (selector === '[id$="-author"]') {
+        return options.authorBlock || null;
+      }
+
+      if (selector === SELECTORS.tweetText) {
+        return options.tweetText || null;
+      }
+
+      return null;
+    }
+  };
+  headerRow.parentElement = tweet;
+
+  return { headerRow, tweet };
+}
+
+test('isAdTweet ignores Ad text inside a header button', () => {
+  const caretButton = createDomElement({
+    nodeType: 1,
+    tagName: 'BUTTON',
+    matches(selector) {
+      return selector === 'button' || selector === SELECTORS.caretButton;
+    }
+  });
+  const adButton = createDomElement({
+    nodeType: 1,
+    tagName: 'BUTTON',
+    textContent: 'Ad',
+    matches(selector) {
+      return selector === 'button';
+    }
+  });
+  const adSpan = createDomElement({
+    nodeType: 1,
+    tagName: 'SPAN',
+    textContent: 'Ad'
+  });
+  adButton.children = [adSpan];
+  adSpan.parentElement = adButton;
+
+  const { tweet } = createHeaderTweetStub([adButton, caretButton], caretButton);
+
+  assert.equal(isAdTweet(tweet), false);
+});
+
+test('isAdTweet ignores a header wrapper whose text only comes from an Ad button', () => {
+  const caretButton = createDomElement({
+    nodeType: 1,
+    tagName: 'BUTTON',
+    matches(selector) {
+      return selector === 'button' || selector === SELECTORS.caretButton;
+    }
+  });
+  const adButton = createDomElement({
+    nodeType: 1,
+    tagName: 'BUTTON',
+    textContent: 'Ad',
+    matches(selector) {
+      return selector === 'button';
+    }
+  });
+  const wrapper = createDomElement({
+    nodeType: 1,
+    tagName: 'DIV',
+    textContent: 'Ad'
+  });
+  wrapper.children = [adButton];
+  adButton.parentElement = wrapper;
+
+  const { tweet } = createHeaderTweetStub([wrapper, caretButton], caretButton);
+
+  assert.equal(isAdTweet(tweet), false);
+});
+
+test('isAdTweet ignores Ad text inside the caret button subtree', () => {
+  const caretButton = createDomElement({
+    nodeType: 1,
+    tagName: 'BUTTON',
+    matches(selector) {
+      return selector === 'button' || selector === SELECTORS.caretButton;
+    }
+  });
+  const caretLabel = createDomElement({
+    nodeType: 1,
+    tagName: 'SPAN',
+    textContent: 'Ad'
+  });
+  caretButton.children = [caretLabel];
+  caretLabel.parentElement = caretButton;
+
+  const { tweet } = createHeaderTweetStub([caretButton], caretButton);
+
+  assert.equal(isAdTweet(tweet), false);
+});
+
+test('isAdTweet detects an ad label placed next to the caret in the header', () => {
+  const caretButton = createDomElement({
+    nodeType: 1,
+    tagName: 'BUTTON',
+    matches(selector) {
+      return selector === 'button' || selector === SELECTORS.caretButton;
+    }
+  });
+  const adLabel = createDomElement({
+    nodeType: 1,
+    tagName: 'SPAN',
+    textContent: 'Promoted'
+  });
+
+  const { tweet } = createHeaderTweetStub([adLabel, caretButton], caretButton);
+
+  assert.equal(isAdTweet(tweet), true);
 });
 
 test('isAdTweet ignores the exact word Ad rendered in the post body', async (t) => {

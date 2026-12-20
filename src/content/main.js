@@ -67,7 +67,6 @@
     attachButtonToUserCell,
     collectTweets,
     collectUserCells,
-    findActionRowContainer,
     findPrimaryActionWrapper,
     getElementChildren,
     processNode,
@@ -165,12 +164,35 @@
     return normalizeFollowerRunId(portName.slice(FOLLOWER_RUN_PORT_PREFIX.length));
   }
 
-  function waitForElement(selector, documentRef = document, timeoutMs = WAIT_TIMEOUT_MS) {
+  function waitForElement(selector, documentRef = document, timeoutMs = WAIT_TIMEOUT_MS, predicate = null) {
     return new Promise((resolve, reject) => {
       const deadline = Date.now() + timeoutMs;
 
+      function findMatch() {
+        if (typeof predicate === 'function' && typeof documentRef.querySelectorAll === 'function') {
+          const candidates = Array.from(documentRef.querySelectorAll(selector) || []);
+          const candidateMatch = candidates.find((candidate) => predicate(candidate));
+
+          if (candidateMatch) {
+            return candidateMatch;
+          }
+
+          if (candidates.length > 0) {
+            return null;
+          }
+        }
+
+        const singleMatch = documentRef.querySelector?.(selector) || null;
+
+        if (!singleMatch) {
+          return null;
+        }
+
+        return typeof predicate === 'function' && !predicate(singleMatch) ? null : singleMatch;
+      }
+
       function poll() {
-        const match = documentRef.querySelector(selector);
+        const match = findMatch();
 
         if (match) {
           resolve(match);
@@ -190,16 +212,22 @@
   }
 
   async function runNativeBlockFlow(tweet, documentRef = document) {
-    const caretButton = tweet.querySelector(SELECTORS.caretButton);
+    const caretButton = namespace.queryOwnTweetElement?.(tweet, SELECTORS.caretButton) || null;
 
     if (!caretButton) {
       throw new Error('Missing tweet caret button.');
     }
 
-    return runNativeBlockFlowFromTriggerButton(caretButton, documentRef);
+    const expectedScreenName = (typeof namespace.readTweetAuthorScreenName === 'function'
+      ? namespace.readTweetAuthorScreenName(tweet)
+      : null)
+      || namespace.readScreenNameFromTweet?.(tweet)
+      || null;
+
+    return runNativeBlockFlowFromTriggerButton(caretButton, documentRef, expectedScreenName);
   }
 
-  async function runNativeBlockFlowFromTriggerButton(triggerButton, documentRef = document) {
+  async function runNativeBlockFlowFromTriggerButton(triggerButton, documentRef = document, expectedScreenName = null) {
     if (!triggerButton) {
       throw new Error('Missing native block trigger button.');
     }
@@ -210,7 +238,25 @@
     const blockMenuItem = await waitForElement(SELECTORS.blockMenuItem, documentRef);
     blockMenuItem.click();
 
-    const confirmButton = await waitForElement(SELECTORS.blockConfirmButton, documentRef);
+    const expectedHandle = typeof expectedScreenName === 'string' && expectedScreenName.trim()
+      ? `@${expectedScreenName.trim()}`.toLowerCase()
+      : null;
+    const confirmButton = await waitForElement(
+      SELECTORS.blockConfirmButton,
+      documentRef,
+      WAIT_TIMEOUT_MS,
+      expectedHandle
+        ? (button) => {
+          const dialog = typeof button?.closest === 'function' ? button.closest('[role="dialog"]') : null;
+
+          if (!dialog) {
+            return true;
+          }
+
+          return String(dialog.textContent || '').toLowerCase().includes(expectedHandle);
+        }
+        : null
+    );
     confirmButton.click();
   }
 
@@ -221,7 +267,9 @@
       throw new Error('Missing profile actions button.');
     }
 
-    return runNativeBlockFlowFromTriggerButton(profileActionsButton, documentRef);
+    const expectedScreenName = namespace.readScreenNameFromProfilePage?.(documentRef) || null;
+
+    return runNativeBlockFlowFromTriggerButton(profileActionsButton, documentRef, expectedScreenName);
   }
 
   function getBlocklistSharedApi() {
@@ -1337,7 +1385,6 @@
       createUserCellBlockButton,
       createUserCellListButton,
       extractScreenNameFromHref: namespace.extractScreenNameFromHref,
-      findActionRowContainer,
       findAncestorUserCell: namespace.findAncestorUserCell,
       findProfileActionBar: namespace.findProfileActionBar,
       findPrimaryActionWrapper,

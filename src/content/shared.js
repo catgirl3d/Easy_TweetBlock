@@ -44,17 +44,20 @@
   } = settingsApi;
 
   const SELECTORS = Object.freeze({
-    tweet: 'article[data-testid="tweet"]',
-    userCell: 'button[data-testid="UserCell"]',
-    caretButton: 'button[data-testid="caret"]',
-    grokButton: 'button[aria-label*="Grok"]',
-    profileActionsButton: 'button[data-testid="userActions"]',
-    blockMenuItem: '[data-testid="block"]',
-    blockConfirmButton: '[data-testid="confirmationSheetConfirm"]',
+    tweet: 'article[role="none"], article:has([data-engagement-action="reply"])',
+    userCell: 'div[role="link"][data-href]:not([data-href*="/status/"]):has(span.inline-grid > button[data-slot="xds-button"])',
+    userCellActionButton: 'span.inline-grid > button[data-slot="xds-button"]',
+    caretButton: 'button[data-slot="xds-menu-trigger"]:not([data-engagement-action]):not([data-engagement-action] *)',
+    grokButton: 'button:has(svg[data-icon="icon-logo-grok"])',
+    actionBar: '[role="group"]:has([data-engagement-action="reply"])',
+    replyAction: '[data-engagement-action="reply"]',
+    profileActionsButton: '[class*="profile-avatar-size"] button[data-slot="xds-menu-trigger"]',
+    blockMenuItem: '[role="menuitem"]:has(svg[data-icon="icon-block"])',
+    blockConfirmButton: '[role="dialog"] button[data-slot="xds-button"].bg-btn-destructive',
     permalink: 'a[href*="/status/"]',
-    profileLink: '[data-testid="User-Name"] a[href^="/"]:not([href*="/status/"])',
-    avatarContainer: '[data-testid^="UserAvatar-Container-"]',
-    tweetText: '[data-testid="tweetText"]'
+    profileLink: '[id$="-author"] a[href^="/"]:not([href*="/status/"])',
+    avatarContainer: 'img[alt^="@"]',
+    tweetText: '[id$="-text"]'
   });
   const BUTTON_KINDS = Object.freeze({
     native: 'native',
@@ -150,8 +153,62 @@
     return firstSegment;
   }
 
+  function isElementOwnedByTweet(tweet, element) {
+    if (!tweet || !element) {
+      return false;
+    }
+
+    if (typeof element.closest === 'function') {
+      return element.closest('article') === tweet;
+    }
+
+    let current = element;
+
+    while (current) {
+      if (current === tweet) {
+        return true;
+      }
+
+      const tagName = current.tagName;
+
+      if (tagName === 'ARTICLE' || tagName === 'article') {
+        return false;
+      }
+
+      current = current.parentElement || null;
+    }
+
+    return !element.parentElement;
+  }
+
+  function queryOwnTweetElement(tweet, selector) {
+    if (!tweet || typeof tweet.querySelector !== 'function') {
+      return null;
+    }
+
+    if (typeof tweet.querySelectorAll === 'function') {
+      const candidates = Array.from(tweet.querySelectorAll(selector) || []);
+
+      if (candidates.length > 0) {
+        return candidates.find((candidate) => isElementOwnedByTweet(tweet, candidate)) || null;
+      }
+    }
+
+    const fallback = tweet.querySelector(selector) || null;
+
+    return fallback && isElementOwnedByTweet(tweet, fallback) ? fallback : null;
+  }
+
   function readScreenNameFromTweet(tweet) {
-    const permalink = tweet.querySelector(SELECTORS.permalink);
+    const dataHrefScreenName = extractScreenNameFromHref(
+      tweet?.getAttribute?.('data-href') || ''
+    );
+
+    if (dataHrefScreenName) {
+      return dataHrefScreenName;
+    }
+
+    const permalink = queryOwnTweetElement(tweet, SELECTORS.permalink);
     const permalinkScreenName = extractScreenNameFromHref(
       permalink?.getAttribute?.('href') || permalink?.href || ''
     );
@@ -160,7 +217,7 @@
       return permalinkScreenName;
     }
 
-    const profileLink = tweet.querySelector(SELECTORS.profileLink);
+    const profileLink = queryOwnTweetElement(tweet, SELECTORS.profileLink);
     const profileScreenName = extractScreenNameFromHref(
       profileLink?.getAttribute?.('href') || profileLink?.href || ''
     );
@@ -169,15 +226,12 @@
       return profileScreenName;
     }
 
-    const avatarContainer = tweet.querySelector(SELECTORS.avatarContainer);
-    const avatarTestId = avatarContainer?.getAttribute?.('data-testid') || '';
+    const avatarContainer = queryOwnTweetElement(tweet, SELECTORS.avatarContainer);
+    const avatarAlt = avatarContainer?.getAttribute?.('alt') || '';
+    const avatarMatch = /^@(.+)$/.exec(avatarAlt.trim());
+    const avatarScreenName = avatarMatch ? avatarMatch[1] : '';
 
-    if (!avatarTestId.startsWith('UserAvatar-Container-')) {
-      return null;
-    }
-
-    const avatarScreenName = avatarTestId.slice('UserAvatar-Container-'.length).trim();
-    return avatarScreenName || null;
+    return USERNAME_PATTERN.test(avatarScreenName) ? avatarScreenName : null;
   }
 
   function readScreenNameFromProfilePage(documentRef = document) {
@@ -754,6 +808,7 @@
     normalizePageButtonStyleSurface,
     normalizeUserCellAddButtonVisibility,
     normalizeUsername,
+    queryOwnTweetElement,
     readCookieValue,
     readScreenNameFromProfilePage,
     readScreenNameFromTweet,
