@@ -3,7 +3,11 @@
 Release history and notable changes for Easy TweetBlock.
 Sections are ordered by version, newest first.
 
-## v0.3.3 (unreleased)
+## v0.3.3 - 2026-12-20
+
+### Changed
+#### Store listing
+- The store summary now mentions that you can batch-block from followers and following, not just from local username lists.
 
 ### Fixed
 #### Block button
