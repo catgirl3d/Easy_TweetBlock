@@ -13,6 +13,9 @@ Sections are ordered by version, newest first.
 #### Ad filtering
 - Promoted posts are detected again on the redesigned X, so Hide and Hide + block work as before.
 
+#### Followers tool
+- Followers and following scans work again on the redesigned X. X changed how follower lists are requested, so starting a scan failed with a 404 error; the Followers tool now uses the new requests and keeps paging through the list.
+
 ## v0.3.2 - 2026-12-11
 
 ### Changed

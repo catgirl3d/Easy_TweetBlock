@@ -12,7 +12,27 @@ const {
 } = require('../src/shared/follower-candidates.js');
 const sharedFollowers = require('../src/shared/followers.js');
 const sharedSettings = require('../src/shared/settings.js');
-const contentFeatures = require('../src/content/features.js');
+
+const EXPECTED_FOLLOW_TIMELINE_PROVIDED_VARIABLE_NAMES = Object.freeze([
+  '__relay_internal__pv__xclientsfeaturesappviewerisloggedinrelayprovider',
+  '__relay_internal__pv__xclientsfeaturestweetcomponentssupplementaryframeenabledrelayprovider',
+  '__relay_internal__pv__replydownvoteenabledrelayprovider',
+  '__relay_internal__pv__xclientsfeaturestweetcomponentspostctapostctafetchenabledrelayprovider',
+  '__relay_internal__pv__xclientsfeaturestweetcomponentsgrokanalyzepostrelayprovider',
+  '__relay_internal__pv__xclientsfeaturestranslationgroktranslatedpostenabledrelayprovider',
+  '__relay_internal__pv__xclientsfeaturestranslationnoteautotranslationenabledrelayprovider',
+  '__relay_internal__pv__brandpartnerlabelenabledrelayprovider',
+  '__relay_internal__pv__brandpartnerreviewenabledrelayprovider',
+  '__relay_internal__pv__xclientsfeaturestweetcomponentsmediavideochaptersfetchenabledrelayprovider',
+  '__relay_internal__pv__composerv2enabledrelayprovider',
+  '__relay_internal__pv__xclientsfeaturestweetliveeventpostcontextliveeventpostcontextenabledrelayprovider',
+  '__relay_internal__pv__xclientsfeaturestweetsportspostcontextenabledrelayprovider',
+  '__relay_internal__pv__timelineuserbioautotranslationrelayprovider'
+]);
+const EXPECTED_USER_BY_SCREEN_NAME_PROVIDED_VARIABLE_NAMES = Object.freeze([
+  '__relay_internal__pv__xclientsfeaturesappviewercansendmoneyrelayprovider',
+  '__relay_internal__pv__xclientsfeaturesappviewerisloggedinrelayprovider'
+]);
 
 const {
   AD_FILTER_MODE_STORAGE_KEY,
@@ -115,6 +135,15 @@ const {
   tryGenerateXClientTransactionId,
   waitForElement
 } = require('../src/content/main.js');
+
+test.beforeEach(() => {
+  if (!globalThis.EasyTweetBlockContent?.contentState) {
+    return;
+  }
+
+  globalThis.EasyTweetBlockContent.contentState.graphqlQueryIdCache = new Map();
+  globalThis.EasyTweetBlockContent.contentState.userRestIdCache = new Map();
+});
 
 function createTweetStub(selectorMap) {
   return {
@@ -1610,50 +1639,122 @@ test('buildXApiHeaders includes the shared web bearer and csrf token', () => {
   assert.equal(headers['content-type'], 'application/x-www-form-urlencoded');
 });
 
-test('buildUserLookupUrls creates one candidate URL per known query id', () => {
+test('buildUserLookupUrls targets the x-web UserByScreenName query with Relay variables', () => {
   const urls = buildUserLookupUrls('Felixmfdo', 'https://x.com');
   const lookupUrl = new URL(urls[0]);
+  const variables = JSON.parse(lookupUrl.searchParams.get('variables'));
+  const providerVariables = Object.fromEntries(
+    Object.entries(variables).filter(([key]) => key.startsWith('__relay_internal__pv__'))
+  );
 
-  assert.equal(urls.length, USER_BY_SCREEN_NAME_QUERY_IDS.length);
-  assert.equal(urls[0].startsWith(`https://x.com/i/api/graphql/${USER_BY_SCREEN_NAME_QUERY_IDS[0]}/UserByScreenName?`), true);
-  assert.equal(urls[0].includes('screen_name'), true);
-  assert.equal(urls[0].includes('Felixmfdo'), true);
-  assert.deepEqual(JSON.parse(lookupUrl.searchParams.get('features')), contentFeatures.USER_BY_SCREEN_NAME_FEATURES);
+  assert.equal(urls.length, 1);
+  assert.equal(lookupUrl.origin, 'https://x.com');
+  assert.equal(lookupUrl.pathname, '/i/api/graphql/GKel4CWaF_QgTXfO5guBEA/UserByScreenName');
+  assert.equal(variables.screenName, 'Felixmfdo');
+  assert.equal(variables.withIdentity, false);
+  assert.equal('screen_name' in variables, false);
+  assert.equal('withGrokTranslatedBio' in variables, false);
+  assert.equal(lookupUrl.searchParams.has('features'), false);
+  assert.equal(lookupUrl.searchParams.has('fieldToggles'), false);
+  assert.deepEqual(
+    Object.keys(providerVariables).sort(),
+    [...EXPECTED_USER_BY_SCREEN_NAME_PROVIDED_VARIABLE_NAMES].sort()
+  );
+  assert.deepEqual(providerVariables, {
+    __relay_internal__pv__xclientsfeaturesappviewercansendmoneyrelayprovider: false,
+    __relay_internal__pv__xclientsfeaturesappviewerisloggedinrelayprovider: true
+  });
 });
 
-test('buildFollowersLookupUrls creates one candidate URL per known followers query id', () => {
-  const urls = buildFollowersLookupUrls('2743192327', {
+test('buildFollowersLookupUrls targets the x-web followersQuery with Relay variables', () => {
+  const urls = buildFollowersLookupUrls('Google', {
     baseOrigin: 'https://x.com',
-    count: FOLLOWERS_PAGE_SIZE,
+    count: 20,
     cursor: 'bottom-cursor'
   });
   const lookupUrl = new URL(urls[0]);
+  const variables = JSON.parse(lookupUrl.searchParams.get('variables'));
+  const providerVariables = Object.fromEntries(
+    Object.entries(variables).filter(([key]) => key.startsWith('__relay_internal__pv__'))
+  );
 
-  assert.equal(urls.length, FOLLOWERS_QUERY_IDS.length);
-  assert.equal(urls[0].startsWith(`https://x.com/i/api/graphql/${FOLLOWERS_QUERY_IDS[0]}/Followers?`), true);
-  assert.equal(urls[0].includes('2743192327'), true);
-  assert.equal(urls[0].includes('bottom-cursor'), true);
-  assert.deepEqual(JSON.parse(lookupUrl.searchParams.get('features')), contentFeatures.FOLLOWERS_FEATURES);
+  assert.equal(urls.length, 1);
+  assert.equal(lookupUrl.pathname, '/i/api/graphql/XO1grMZIsFy1YSyn6VDfkA/followersQuery');
+  assert.equal(variables.screenName, 'Google');
+  assert.equal(variables.count, 20);
+  assert.equal(variables.cursor, 'bottom-cursor');
+  assert.equal('userId' in variables, false);
+  assert.equal('includePromotedContent' in variables, false);
+  assert.equal('withGrokTranslatedBio' in variables, false);
+  assert.equal(lookupUrl.searchParams.has('features'), false);
+  assert.deepEqual(
+    Object.keys(providerVariables).sort(),
+    [...EXPECTED_FOLLOW_TIMELINE_PROVIDED_VARIABLE_NAMES].sort()
+  );
+  assert.equal(providerVariables.__relay_internal__pv__xclientsfeaturesappviewerisloggedinrelayprovider, true);
+  assert.equal(
+    Object.entries(providerVariables)
+      .filter(([key, value]) => key !== '__relay_internal__pv__xclientsfeaturesappviewerisloggedinrelayprovider' && value !== false)
+      .length,
+    0
+  );
 });
 
-test('buildFollowersLookupUrls creates Following URLs for the following source', () => {
-  const urls = buildFollowersLookupUrls('1958695191897841664', {
+test('buildFollowersLookupUrls targets the x-web followingQuery for the following source', () => {
+  const urls = buildFollowersLookupUrls('Google', {
     baseOrigin: 'https://x.com',
     source: 'following'
   });
+  const lookupUrl = new URL(urls[0]);
+  const variables = JSON.parse(lookupUrl.searchParams.get('variables'));
+  const providerVariables = Object.fromEntries(
+    Object.entries(variables).filter(([key]) => key.startsWith('__relay_internal__pv__'))
+  );
 
-  assert.equal(urls.length, FOLLOWING_QUERY_IDS.length);
-  assert.equal(urls[0].startsWith(`https://x.com/i/api/graphql/${FOLLOWING_QUERY_IDS[0]}/Following?`), true);
-  assert.equal(JSON.parse(new URL(urls[0]).searchParams.get('variables')).count, FOLLOWERS_PAGE_SIZE);
+  assert.equal(urls.length, 1);
+  assert.equal(lookupUrl.pathname, '/i/api/graphql/CXZm7bhLdirFljJhiA2mKg/followingQuery');
+  assert.equal(variables.screenName, 'Google');
+  assert.equal(variables.count, 20);
+  assert.equal('cursor' in variables, false);
+  assert.deepEqual(
+    Object.keys(providerVariables).sort(),
+    [...EXPECTED_FOLLOW_TIMELINE_PROVIDED_VARIABLE_NAMES].sort()
+  );
+  assert.equal(providerVariables.__relay_internal__pv__xclientsfeaturesappviewerisloggedinrelayprovider, true);
+  assert.equal(
+    Object.entries(providerVariables)
+      .filter(([key, value]) => key !== '__relay_internal__pv__xclientsfeaturesappviewerisloggedinrelayprovider' && value !== false)
+      .length,
+    0
+  );
 });
 
 test('buildFollowersLookupUrls clamps count without treating zero as missing', () => {
-  const urls = buildFollowersLookupUrls('2743192327', {
+  const urls = buildFollowersLookupUrls('Google', {
     baseOrigin: 'https://x.com',
     count: 0
   });
 
   assert.equal(JSON.parse(new URL(urls[0]).searchParams.get('variables')).count, 1);
+});
+
+test('buildFollowersLookupUrls defaults to twenty and clamps larger counts', () => {
+  const defaultUrls = buildFollowersLookupUrls('Google', {
+    baseOrigin: 'https://x.com'
+  });
+  const largerUrls = buildFollowersLookupUrls('Google', {
+    baseOrigin: 'https://x.com',
+    count: 50
+  });
+
+  assert.equal(FOLLOWERS_PAGE_SIZE, 20);
+  assert.equal(JSON.parse(new URL(defaultUrls[0]).searchParams.get('variables')).count, 20);
+  assert.equal(JSON.parse(new URL(largerUrls[0]).searchParams.get('variables')).count, 20);
+});
+
+test('buildFollowersLookupUrls returns no URLs without a usable screen name', () => {
+  assert.deepEqual(buildFollowersLookupUrls('', { baseOrigin: 'https://x.com' }), []);
+  assert.deepEqual(buildFollowersLookupUrls('@', { baseOrigin: 'https://x.com' }), []);
 });
 
 test('parseUserLookupRestId reads rest_id from common response shapes', () => {
@@ -1680,12 +1781,13 @@ test('parseUserLookupRestId reads rest_id from common response shapes', () => {
   assert.equal(parseUserLookupRestId({ data: {} }), null);
 });
 
-test('parseFollowersPage extracts users, blocking state, and the next cursor', () => {
+test('parseFollowersPage reads followersQuery timeline users, blocking state, and cursor_type', () => {
   const page = parseFollowersPage({
     data: {
-      user: {
+      user_result_by_screen_name: {
         result: {
-          timeline: {
+          __typename: 'User',
+          followers_timeline: {
             timeline: {
               instructions: [{
                 entries: [
@@ -1708,7 +1810,7 @@ test('parseFollowersPage extracts users, blocking state, and the next cursor', (
                         user_results: {
                           result: {
                             legacy: { screen_name: 'Bob' },
-                            relationship_perspectives: { blocking: true },
+                            relationship_perspectives: { blocking: true, blocked_by: true },
                             rest_id: '202'
                           }
                         }
@@ -1717,8 +1819,14 @@ test('parseFollowersPage extracts users, blocking state, and the next cursor', (
                   },
                   {
                     content: {
-                      cursorType: 'Bottom',
+                      cursor_type: 'Bottom',
                       value: 'cursor-bottom'
+                    }
+                  },
+                  {
+                    content: {
+                      cursor_type: 'Top',
+                      value: 'cursor-top'
                     }
                   }
                 ]
@@ -1728,7 +1836,7 @@ test('parseFollowersPage extracts users, blocking state, and the next cursor', (
         }
       }
     }
-  });
+  }, 'followers');
 
   assert.deepEqual(page, {
     hasNext: true,
@@ -1741,13 +1849,143 @@ test('parseFollowersPage extracts users, blocking state, and the next cursor', (
         username: 'alice'
       },
       {
-        blockedBy: false,
+        blockedBy: true,
         blocking: true,
         restId: '202',
         username: 'bob'
       }
     ]
   });
+});
+
+test('parseFollowersPage reads following_timeline for the following source and supports cursorType fallback', () => {
+  const page = parseFollowersPage({
+    data: {
+      user_result_by_screen_name: {
+        result: {
+          __typename: 'User',
+          following_timeline: {
+            timeline: {
+              instructions: [{
+                entries: [
+                  {
+                    content: {
+                      itemContent: {
+                        user_results: {
+                          result: {
+                            core: { screen_name: 'Carol' },
+                            relationship_perspectives: { blocking: false },
+                            rest_id: '303'
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    content: {
+                      cursorType: 'Bottom',
+                      value: 'following-cursor'
+                    }
+                  }
+                ]
+              }]
+            }
+          }
+        }
+      }
+    }
+  }, 'following');
+
+  assert.deepEqual(page, {
+    hasNext: true,
+    nextCursor: 'following-cursor',
+    users: [
+      {
+        blockedBy: false,
+        blocking: false,
+        restId: '303',
+        username: 'carol'
+      }
+    ]
+  });
+});
+
+test('parseFollowersPage throws when the GraphQL response contains errors', () => {
+  assert.throws(
+    () => parseFollowersPage({
+      errors: [{ message: 'PersistedQueryNotFound' }]
+    }, 'followers'),
+    /followersQuery.*PersistedQueryNotFound/
+  );
+});
+
+test('parseFollowersPage throws when the expected timeline is missing instead of returning an empty page', () => {
+  assert.throws(
+    () => parseFollowersPage({
+      data: {
+        user_result_by_screen_name: {
+          result: {
+            __typename: 'User',
+            following_timeline: {
+              timeline: {
+                instructions: []
+              }
+            }
+          }
+        }
+      }
+    }, 'followers'),
+    /followers_timeline/
+  );
+
+  assert.throws(
+    () => parseFollowersPage({
+      data: {
+        user: {
+          result: {
+            timeline: {
+              timeline: {
+                instructions: []
+              }
+            }
+          }
+        }
+      }
+    }, 'followers'),
+    /followers_timeline/
+  );
+});
+
+test('parseFollowersPage throws when a user entry has no blocking state', () => {
+  assert.throws(
+    () => parseFollowersPage({
+      data: {
+        user_result_by_screen_name: {
+          result: {
+            followers_timeline: {
+              timeline: {
+                instructions: [{
+                  entries: [{
+                    content: {
+                      itemContent: {
+                        user_results: {
+                          result: {
+                            core: { screen_name: 'Alice' },
+                            rest_id: '101'
+                          }
+                        }
+                      }
+                    }
+                  }]
+                }]
+              }
+            }
+          }
+        }
+      }
+    }, 'followers'),
+    /blocking/
+  );
 });
 
 test('lookupUserRestId retries stale query ids until one returns rest_id', async () => {
@@ -1795,6 +2033,227 @@ test('lookupUserRestId retries stale query ids until one returns rest_id', async
   assert.equal(requestedUrls.length, 2);
   assert.equal(requestedUrls[0].includes('/staleQueryId/UserByScreenName'), true);
   assert.equal(requestedUrls[1].includes('/workingQueryId/UserByScreenName'), true);
+
+  const lookupVariables = JSON.parse(new URL(requestedUrls[0]).searchParams.get('variables'));
+  assert.equal(lookupVariables.screenName, 'Felixmfdo');
+  assert.equal(lookupVariables.withIdentity, false);
+});
+
+test('lookupUserRestId discovers a new UserByScreenName query id after a 404', async (t) => {
+  const originalCache = globalThis.EasyTweetBlockContent.contentState.graphqlQueryIdCache;
+  globalThis.EasyTweetBlockContent.contentState.graphqlQueryIdCache = new Map();
+
+  t.after(() => {
+    globalThis.EasyTweetBlockContent.contentState.graphqlQueryIdCache = originalCache;
+  });
+
+  const requestedUrls = [];
+  const documentRef = {
+    baseURI: 'https://x.com/Felixmfdo',
+    cookie: 'ct0=token123',
+    documentElement: { lang: 'en-US' },
+    location: { origin: 'https://x.com' },
+    querySelectorAll() {
+      return [{ src: 'https://abs.twimg.com/x-web/x-web/assets/startup.js' }];
+    }
+  };
+
+  async function fetchImpl(url) {
+    requestedUrls.push(url);
+
+    if (url.includes('/staleLookupQueryId/UserByScreenName')) {
+      return {
+        ok: false,
+        status: 404
+      };
+    }
+
+    if (url === 'https://abs.twimg.com/x-web/x-web/assets/startup.js') {
+      return {
+        ok: true,
+        async text() {
+          return 'params:{id:`discoveredUserLookupId`,metadata:{},name:`UserByScreenName`,operationKind:`query`,text:null}';
+        }
+      };
+    }
+
+    return {
+      ok: true,
+      async json() {
+        return {
+          data: {
+            user_result_by_screen_name: {
+              result: {
+                rest_id: '2057563419742486528'
+              }
+            }
+          }
+        };
+      }
+    };
+  }
+
+  const restId = await lookupUserRestId('Felixmfdo', {
+    cache: new Map(),
+    documentRef,
+    fetchImpl,
+    queryIds: ['staleLookupQueryId']
+  });
+
+  assert.equal(restId, '2057563419742486528');
+  assert.equal(requestedUrls.length, 3);
+  assert.equal(requestedUrls[0].includes('/staleLookupQueryId/UserByScreenName'), true);
+  assert.equal(requestedUrls[1], 'https://abs.twimg.com/x-web/x-web/assets/startup.js');
+  assert.equal(requestedUrls[2].includes('/discoveredUserLookupId/UserByScreenName'), true);
+});
+
+test('lookupUserRestId throws a concise error on non-404 failures without running discovery', async () => {
+  let requestCount = 0;
+
+  await assert.rejects(lookupUserRestId('Felixmfdo', {
+    cache: new Map(),
+    documentRef: {
+      cookie: 'ct0=token123',
+      documentElement: { lang: 'en-US' },
+      location: { origin: 'https://x.com' },
+      querySelectorAll() {
+        throw new Error('discovery should not run for non-404 failures');
+      }
+    },
+    fetchImpl: async () => {
+      requestCount += 1;
+      return {
+        ok: false,
+        status: 429,
+        async text() {
+          return '{"errors":[{"message":"Rate limit exceeded"}]}';
+        }
+      };
+    },
+    queryIds: ['firstWorkingQueryId', 'secondWorkingQueryId']
+  }), (error) => /UserByScreenName request failed with HTTP 429: Rate limit exceeded/.test(error.message)
+    && !error.message.includes('variables=')
+    && !error.message.includes('firstWorkingQueryId'));
+  assert.equal(requestCount, 1);
+});
+
+test('lookupUserRestId rejects GraphQL errors without caching a rest_id', async () => {
+  const cache = new Map();
+
+  await assert.rejects(lookupUserRestId('Felixmfdo', {
+    cache,
+    documentRef: {
+      cookie: 'ct0=token123',
+      documentElement: { lang: 'en-US' },
+      location: { origin: 'https://x.com' }
+    },
+    fetchImpl: async () => ({
+      ok: true,
+      async json() {
+        return {
+          data: {
+            user_result_by_screen_name: {
+              result: {
+                rest_id: '123'
+              }
+            }
+          },
+          errors: [{ message: 'User is unavailable' }]
+        };
+      }
+    }),
+    queryIds: ['workingQueryId']
+  }), /UserByScreenName returned GraphQL errors: User is unavailable/);
+  assert.equal(cache.size, 0);
+});
+
+test('lookupUserRestId rejects invalid rest_id values without caching them', async () => {
+  const cache = new Map();
+
+  await assert.rejects(lookupUserRestId('Felixmfdo', {
+    cache,
+    documentRef: {
+      cookie: 'ct0=token123',
+      documentElement: { lang: 'en-US' },
+      location: { origin: 'https://x.com' }
+    },
+    fetchImpl: async () => ({
+      ok: true,
+      async json() {
+        return {
+          data: {
+            user_result_by_screen_name: {
+              result: {
+                rest_id: { invalid: true }
+              }
+            }
+          }
+        };
+      }
+    }),
+    queryIds: ['workingQueryId']
+  }), /UserByScreenName response did not include a valid rest_id/);
+  assert.equal(cache.size, 0);
+});
+
+test('lookupUserRestId throws a schema error after a 404 without running discovery', async () => {
+  const requestedUrls = [];
+
+  await assert.rejects(lookupUserRestId('Felixmfdo', {
+    cache: new Map(),
+    documentRef: {
+      cookie: 'ct0=token123',
+      documentElement: { lang: 'en-US' },
+      location: { origin: 'https://x.com' },
+      querySelectorAll() {
+        throw new Error('discovery should not run after a successful HTTP response with invalid schema');
+      }
+    },
+    fetchImpl: async (url) => {
+      requestedUrls.push(url);
+
+      if (url.includes('/firstLookupQueryId/UserByScreenName')) {
+        return { ok: false, status: 404 };
+      }
+
+      return {
+        ok: true,
+        async json() {
+          return {
+            data: {
+              user_result_by_screen_name: {
+                result: {
+                  __typename: 'User'
+                }
+              }
+            }
+          };
+        }
+      };
+    },
+    queryIds: ['firstLookupQueryId', 'secondLookupQueryId']
+  }), /UserByScreenName response did not include a valid rest_id/);
+  assert.equal(requestedUrls.length, 2);
+  assert.equal(requestedUrls[1].includes('/secondLookupQueryId/UserByScreenName'), true);
+});
+
+test('lookupUserRestId stops on a request exception without trying another query id', async () => {
+  let requestCount = 0;
+
+  await assert.rejects(lookupUserRestId('Felixmfdo', {
+    cache: new Map(),
+    documentRef: {
+      cookie: 'ct0=token123',
+      documentElement: { lang: 'en-US' },
+      location: { origin: 'https://x.com' }
+    },
+    fetchImpl: async () => {
+      requestCount += 1;
+      throw new Error('network down');
+    },
+    queryIds: ['firstLookupQueryId', 'secondLookupQueryId']
+  }), /network down/);
+  assert.equal(requestCount, 1);
 });
 
 test('fetchFollowersPage retries stale followers query ids until one returns a page', async () => {
@@ -1809,9 +2268,10 @@ test('fetchFollowersPage retries stale followers query ids until one returns a p
       async json() {
         return {
           data: {
-            user: {
+            user_result_by_screen_name: {
               result: {
-                timeline: {
+                rest_id: '999',
+                followers_timeline: {
                   timeline: {
                     instructions: [{
                       entries: [{
@@ -1843,7 +2303,7 @@ test('fetchFollowersPage retries stale followers query ids until one returns a p
     return responses.shift();
   }
 
-  const page = await fetchFollowersPage('2743192327', {
+  const page = await fetchFollowersPage('Google', {
     documentRef: {
       cookie: 'ct0=token123',
       documentElement: { lang: 'en-US' },
@@ -1856,12 +2316,134 @@ test('fetchFollowersPage retries stale followers query ids until one returns a p
   assert.equal(page.users.length, 1);
   assert.equal(page.users[0].username, 'alice');
   assert.equal(requestedUrls.length, 2);
-  assert.equal(requestedUrls[0].includes('/staleFollowersQueryId/Followers'), true);
-  assert.equal(requestedUrls[1].includes('/workingFollowersQueryId/Followers'), true);
+  assert.equal(requestedUrls[0].includes('/staleFollowersQueryId/followersQuery'), true);
+  assert.equal(requestedUrls[1].includes('/workingFollowersQueryId/followersQuery'), true);
+  assert.equal(JSON.parse(new URL(requestedUrls[0]).searchParams.get('variables')).screenName, 'Google');
+});
+
+test('fetchFollowersPage sends cursor and count in followersQuery variables', async () => {
+  const requestedUrls = [];
+
+  await fetchFollowersPage('@Google', {
+    count: 20,
+    cursor: 'bottom-cursor',
+    documentRef: {
+      cookie: 'ct0=token123',
+      documentElement: { lang: 'en-US' },
+      location: { origin: 'https://x.com' }
+    },
+    fetchImpl: async (url) => {
+      requestedUrls.push(url);
+      return {
+        ok: true,
+        async json() {
+          return {
+            data: {
+              user_result_by_screen_name: {
+                result: {
+                  followers_timeline: {
+                    timeline: {
+                      instructions: []
+                    }
+                  }
+                }
+              }
+            }
+          };
+        }
+      };
+    },
+    queryIds: ['workingFollowersQueryId']
+  });
+
+  const variables = JSON.parse(new URL(requestedUrls[0]).searchParams.get('variables'));
+  assert.equal(variables.screenName, 'Google');
+  assert.equal(variables.count, 20);
+  assert.equal(variables.cursor, 'bottom-cursor');
+  assert.equal(variables.__relay_internal__pv__xclientsfeaturesappviewerisloggedinrelayprovider, true);
+});
+
+test('fetchFollowersPage throws immediately on non-404 responses without running discovery', async () => {
+  let requestCount = 0;
+
+  await assert.rejects(fetchFollowersPage('Google', {
+    documentRef: {
+      cookie: 'ct0=token123',
+      documentElement: { lang: 'en-US' },
+      location: { origin: 'https://x.com' },
+      querySelectorAll() {
+        throw new Error('discovery should not run for non-404 failures');
+      }
+    },
+    fetchImpl: async () => {
+      requestCount += 1;
+      return {
+        ok: false,
+        status: 422,
+        async text() {
+          return '{"errors":[{"code":"GRAPHQL_VALIDATION_FAILED","message":"must be defined"}]}';
+        }
+      };
+    },
+    queryIds: ['firstWorkingQueryId', 'secondWorkingQueryId']
+  }), /followersQuery request failed with HTTP 422: GRAPHQL_VALIDATION_FAILED: must be defined/);
+  assert.equal(requestCount, 1);
+});
+
+test('fetchFollowersPage stops on a request exception without trying another query id', async () => {
+  let requestCount = 0;
+
+  await assert.rejects(fetchFollowersPage('Google', {
+    documentRef: {
+      cookie: 'ct0=token123',
+      documentElement: { lang: 'en-US' },
+      location: { origin: 'https://x.com' }
+    },
+    fetchImpl: async () => {
+      requestCount += 1;
+      throw new Error('network down');
+    },
+    queryIds: ['firstWorkingQueryId', 'secondWorkingQueryId']
+  }), /network down/);
+  assert.equal(requestCount, 1);
+});
+
+test('fetchFollowersPage propagates schema errors without running discovery', async () => {
+  let requestCount = 0;
+
+  await assert.rejects(fetchFollowersPage('Google', {
+    documentRef: {
+      cookie: 'ct0=token123',
+      documentElement: { lang: 'en-US' },
+      location: { origin: 'https://x.com' },
+      querySelectorAll() {
+        throw new Error('discovery should not run when the payload schema is incompatible');
+      }
+    },
+    fetchImpl: async () => {
+      requestCount += 1;
+      return {
+        ok: true,
+        async json() {
+          return {
+            data: {
+              user_result_by_screen_name: {
+                result: {
+                  __typename: 'User'
+                }
+              }
+            }
+          };
+        }
+      };
+    },
+    queryIds: ['firstWorkingQueryId', 'secondWorkingQueryId']
+  }), /followers_timeline/);
+  assert.equal(requestCount, 1);
 });
 
 test('fetchFollowersPage surfaces invalid HTML bodies with a clear JSON parse error', async () => {
-  await assert.rejects(fetchFollowersPage('2743192327', {
+  await assert.rejects(fetchFollowersPage('Google', {
     documentRef: {
       cookie: 'ct0=token123',
       documentElement: { lang: 'en-US' },
@@ -1884,6 +2466,53 @@ test('fetchFollowersPage surfaces invalid HTML bodies with a clear JSON parse er
     }),
     queryIds: ['workingFollowersQueryId']
   }), /returned invalid JSON \(status 200, content-type text\/html\): <!DOCTYPE html><html><body>Challenge<\/body><\/html>/);
+});
+
+test('fetchFollowersPage propagates abort while reading a non-ok response body', async () => {
+  const controller = new AbortController();
+  const abortError = new Error('Scan canceled.');
+  abortError.name = 'AbortError';
+
+  await assert.rejects(fetchFollowersPage('Google', {
+    documentRef: {
+      cookie: 'ct0=token123',
+      documentElement: { lang: 'en-US' },
+      location: { origin: 'https://x.com' }
+    },
+    fetchImpl: async () => ({
+      ok: false,
+      status: 429,
+      async text() {
+        controller.abort(abortError);
+        throw abortError;
+      }
+    }),
+    queryIds: ['workingFollowersQueryId'],
+    signal: controller.signal
+  }), (error) => error === abortError);
+});
+
+test('fetchFollowersPage propagates abort while reading a successful JSON response body', async () => {
+  const controller = new AbortController();
+  const abortError = new Error('Scan canceled.');
+  abortError.name = 'AbortError';
+
+  await assert.rejects(fetchFollowersPage('Google', {
+    documentRef: {
+      cookie: 'ct0=token123',
+      documentElement: { lang: 'en-US' },
+      location: { origin: 'https://x.com' }
+    },
+    fetchImpl: async () => ({
+      ok: true,
+      async json() {
+        controller.abort(abortError);
+        throw abortError;
+      }
+    }),
+    queryIds: ['workingFollowersQueryId'],
+    signal: controller.signal
+  }), (error) => error === abortError);
 });
 
 test('lookupUserRestId reuses the current tab cache without another network lookup', async () => {
@@ -2006,7 +2635,7 @@ function createFollowersLookupResponse(restId = '999') {
     async json() {
       return {
         data: {
-          user: {
+          user_result_by_screen_name: {
             result: {
               rest_id: restId
             }
@@ -2023,8 +2652,9 @@ function createFollowersUserEntry(screenName, restId, blocking = false) {
       itemContent: {
         user_results: {
           result: {
+            __typename: 'User',
             core: { screen_name: screenName },
-            relationship_perspectives: { blocking },
+            relationship_perspectives: { blocked_by: false, blocking },
             rest_id: restId
           }
         }
@@ -2036,26 +2666,35 @@ function createFollowersUserEntry(screenName, restId, blocking = false) {
 function createFollowersBottomCursorEntry(cursor) {
   return {
     content: {
-      cursorType: 'Bottom',
+      cursor_type: 'Bottom',
       value: cursor
     }
   };
 }
 
-function createFollowersTimelineResponse(entries) {
+function createFollowersTimelineResponse(entries, source = 'followers', ownerRestId = '999') {
+  const timelineField = source === 'following' ? 'following_timeline' : 'followers_timeline';
+  const result = {
+    __typename: 'User',
+    id: Buffer.from(`User:${ownerRestId}`, 'utf8').toString('base64'),
+    [timelineField]: {
+      timeline: {
+        instructions: [{ entries }]
+      }
+    }
+  };
+
+  if (source !== 'following') {
+    result.rest_id = ownerRestId;
+  }
+
   return {
     ok: true,
     async json() {
       return {
         data: {
-          user: {
-            result: {
-              timeline: {
-                timeline: {
-                  instructions: [{ entries }]
-                }
-              }
-            }
+          user_result_by_screen_name: {
+            result
           }
         }
       };
@@ -2079,103 +2718,18 @@ test('scanFollowersForBlocking skips already blocked followers and fills the can
 
   async function fetchImpl(url) {
     if (url.includes('/UserByScreenName')) {
-      return {
-        ok: true,
-        async json() {
-          return {
-            data: {
-              user: {
-                result: {
-                  rest_id: '999'
-                }
-              }
-            }
-          };
-        }
-      };
+      return createFollowersLookupResponse();
     }
 
     requestedFollowersUrls.push(url);
 
-    return {
-      ok: true,
-      async json() {
-        return {
-          data: {
-            user: {
-              result: {
-                timeline: {
-                  timeline: {
-                    instructions: [{
-                      entries: [
-                        {
-                          content: {
-                            itemContent: {
-                              user_results: {
-                                result: {
-                                  core: { screen_name: 'AlreadyBlocked' },
-                                  relationship_perspectives: { blocking: true },
-                                  rest_id: '301'
-                                }
-                              }
-                            }
-                          }
-                        },
-                        {
-                          content: {
-                            itemContent: {
-                              user_results: {
-                                result: {
-                                  core: { screen_name: 'AlreadyBlockedAgain' },
-                                  relationship_perspectives: { blocking: true },
-                                  rest_id: '301'
-                                }
-                              }
-                            }
-                          }
-                        },
-                        {
-                          content: {
-                            itemContent: {
-                              user_results: {
-                                result: {
-                                  core: { screen_name: 'Alice' },
-                                  relationship_perspectives: { blocking: false },
-                                  rest_id: '101'
-                                }
-                              }
-                            }
-                          }
-                        },
-                        {
-                          content: {
-                            itemContent: {
-                              user_results: {
-                                result: {
-                                  core: { screen_name: 'Bob' },
-                                  relationship_perspectives: { blocking: false },
-                                  rest_id: '202'
-                                }
-                              }
-                            }
-                          }
-                        },
-                        {
-                          content: {
-                            cursorType: 'Bottom',
-                            value: 'cursor-bottom'
-                          }
-                        }
-                      ]
-                    }]
-                  }
-                }
-              }
-            }
-          }
-        };
-      }
-    };
+    return createFollowersTimelineResponse([
+      createFollowersUserEntry('AlreadyBlocked', '301', true),
+      createFollowersUserEntry('AlreadyBlockedAgain', '301', true),
+      createFollowersUserEntry('Alice', '101'),
+      createFollowersUserEntry('Bob', '202'),
+      createFollowersBottomCursorEntry('cursor-bottom')
+    ]);
   }
 
   const preview = await scanFollowersForBlocking({
@@ -2204,10 +2758,14 @@ test('scanFollowersForBlocking skips already blocked followers and fills the can
   assert.equal(preview.stoppedBySafetyLimit, false);
   assert.equal(requestedFollowersUrls.length, 1);
 
-  const requestedFollowersVariables = new URL(requestedFollowersUrls[0]).searchParams.get('variables');
+  assert.equal(requestedFollowersUrls[0].includes('/followersWorkingQueryId/followersQuery'), true);
 
-  assert.equal(requestedFollowersVariables.startsWith('{"userId"'), true);
-  assert.equal(JSON.parse(requestedFollowersVariables).count, FOLLOWERS_PAGE_SIZE);
+  const requestedFollowersVariables = JSON.parse(new URL(requestedFollowersUrls[0]).searchParams.get('variables'));
+
+  assert.equal(requestedFollowersVariables.screenName, 'targetuser');
+  assert.equal(requestedFollowersVariables.count, FOLLOWERS_PAGE_SIZE);
+  assert.equal('userId' in requestedFollowersVariables, false);
+  assert.equal(requestedFollowersVariables.__relay_internal__pv__xclientsfeaturesappviewerisloggedinrelayprovider, true);
   assert.deepEqual(preview.candidates, [
     { restId: '101', username: 'alice' },
     { restId: '202', username: 'bob' }
@@ -2568,59 +3126,19 @@ test('scanFollowersForBlocking resumes from resumeState.nextCursor', async () =>
 
 test('scanFollowersForBlocking uses Following operation for the following source', async () => {
   const requestedTimelineUrls = [];
+  let userLookupRequestCount = 0;
 
   async function fetchImpl(url) {
     if (url.includes('/UserByScreenName')) {
-      return {
-        ok: true,
-        async json() {
-          return {
-            data: {
-              user: {
-                result: {
-                  rest_id: '1958695191897841664'
-                }
-              }
-            }
-          };
-        }
-      };
+      userLookupRequestCount += 1;
+      return createFollowersLookupResponse('1958695191897841664');
     }
 
     requestedTimelineUrls.push(url);
 
-    return {
-      ok: true,
-      async json() {
-        return {
-          data: {
-            user: {
-              result: {
-                timeline: {
-                  timeline: {
-                    instructions: [{
-                      entries: [{
-                        content: {
-                          itemContent: {
-                            user_results: {
-                              result: {
-                                core: { screen_name: 'FollowingUser' },
-                                relationship_perspectives: { blocking: false },
-                                rest_id: '2022820425018011648'
-                              }
-                            }
-                          }
-                        }
-                      }]
-                    }]
-                  }
-                }
-              }
-            }
-          }
-        };
-      }
-    };
+    return createFollowersTimelineResponse([
+      createFollowersUserEntry('FollowingUser', '2022820425018011648')
+    ], 'following', '1958695191897841664');
   }
 
   const preview = await scanFollowersForBlocking({
@@ -2642,12 +3160,86 @@ test('scanFollowersForBlocking uses Following operation for the following source
   });
 
   assert.equal(preview.source, 'following');
+  assert.equal(preview.targetRestId, '1958695191897841664');
+  assert.equal(userLookupRequestCount, 1);
   assert.equal(preview.readyCount, 1);
   assert.equal(requestedTimelineUrls.length, 1);
-  assert.equal(requestedTimelineUrls[0].includes('/followingWorkingQueryId/Following?'), true);
+  assert.equal(requestedTimelineUrls[0].includes('/followingWorkingQueryId/followingQuery'), true);
+  assert.equal(JSON.parse(new URL(requestedTimelineUrls[0]).searchParams.get('variables')).screenName, 'targetuser');
   assert.deepEqual(preview.candidates, [
     { restId: '2022820425018011648', username: 'followinguser' }
   ]);
+});
+
+test('fetchFollowersPage rejects a timeline owned by a different rest_id', async () => {
+  await assert.rejects(fetchFollowersPage('Google', {
+    documentRef: createFollowersScanDocument('/Google/followers'),
+    expectedRestId: '999',
+    fetchImpl: async () => createFollowersTimelineResponse([
+      createFollowersUserEntry('Alice', '101')
+    ], 'followers', '888'),
+    queryIds: ['followersWorkingQueryId']
+  }), /rest_id|different account/i);
+});
+
+test('scanFollowersForBlocking rejects a timeline page owned by a different rest_id before collecting candidates', async () => {
+  const requestedTimelineUrls = [];
+
+  async function fetchImpl(url) {
+    if (url.includes('/UserByScreenName')) {
+      return createFollowersLookupResponse('999');
+    }
+
+    requestedTimelineUrls.push(url);
+    return createFollowersTimelineResponse([
+      createFollowersUserEntry('Alice', '101')
+    ], 'followers', '888');
+  }
+
+  await assert.rejects(scanFollowersForBlocking({
+    blockLimit: 10,
+    scanLimit: 5
+  }, {
+    documentRef: createFollowersScanDocument(),
+    fetchImpl,
+    queryIds: ['followersWorkingQueryId'],
+    userLookupQueryIds: ['workingUserLookup']
+  }), /rest_id|different account/i);
+  assert.equal(requestedTimelineUrls.length, 1);
+});
+
+test('scanFollowersForBlocking rejects a later timeline page owned by a different rest_id', async () => {
+  let timelineRequestCount = 0;
+
+  async function fetchImpl(url) {
+    if (url.includes('/UserByScreenName')) {
+      return createFollowersLookupResponse('999');
+    }
+
+    timelineRequestCount += 1;
+
+    if (timelineRequestCount === 1) {
+      return createFollowersTimelineResponse([
+        createFollowersUserEntry('Alice', '101'),
+        createFollowersBottomCursorEntry('cursor-bottom')
+      ], 'followers', '999');
+    }
+
+    return createFollowersTimelineResponse([
+      createFollowersUserEntry('Bob', '202')
+    ], 'followers', '888');
+  }
+
+  await assert.rejects(scanFollowersForBlocking({
+    blockLimit: 10,
+    scanLimit: 5
+  }, {
+    documentRef: createFollowersScanDocument(),
+    fetchImpl,
+    queryIds: ['followersWorkingQueryId'],
+    userLookupQueryIds: ['workingUserLookup']
+  }), /rest_id|different account/i);
+  assert.equal(timelineRequestCount, 2);
 });
 
 test('scanFollowersForBlocking continues after an empty cursor page when another page is available', async () => {
@@ -2656,85 +3248,21 @@ test('scanFollowersForBlocking continues after an empty cursor page when another
 
   async function fetchImpl(url) {
     if (url.includes('/UserByScreenName')) {
-      return {
-        ok: true,
-        async json() {
-          return {
-            data: {
-              user: {
-                result: {
-                  rest_id: '999'
-                }
-              }
-            }
-          };
-        }
-      };
+      return createFollowersLookupResponse();
     }
 
     requestedTimelineUrls.push(url);
     timelineRequestCount += 1;
 
     if (timelineRequestCount === 1) {
-      return {
-        ok: true,
-        async json() {
-          return {
-            data: {
-              user: {
-                result: {
-                  timeline: {
-                    timeline: {
-                      instructions: [{
-                        entries: [{
-                          content: {
-                            cursorType: 'Bottom',
-                            value: 'cursor-bottom'
-                          }
-                        }]
-                      }]
-                    }
-                  }
-                }
-              }
-            }
-          };
-        }
-      };
+      return createFollowersTimelineResponse([
+        createFollowersBottomCursorEntry('cursor-bottom')
+      ]);
     }
 
-    return {
-      ok: true,
-      async json() {
-        return {
-          data: {
-            user: {
-              result: {
-                timeline: {
-                  timeline: {
-                    instructions: [{
-                      entries: [{
-                        content: {
-                          itemContent: {
-                            user_results: {
-                              result: {
-                                core: { screen_name: 'Alice' },
-                                relationship_perspectives: { blocking: false },
-                                rest_id: '101'
-                              }
-                            }
-                          }
-                        }
-                      }]
-                    }]
-                  }
-                }
-              }
-            }
-          }
-        };
-      }
-    };
+    return createFollowersTimelineResponse([
+      createFollowersUserEntry('Alice', '101')
+    ]);
   }
 
   const preview = await scanFollowersForBlocking({
@@ -2770,93 +3298,22 @@ test('scanFollowersForBlocking resets the empty-page streak after a non-empty pa
 
   async function fetchImpl(url) {
     if (url.includes('/UserByScreenName')) {
-      return {
-        ok: true,
-        async json() {
-          return {
-            data: {
-              user: {
-                result: {
-                  rest_id: '999'
-                }
-              }
-            }
-          };
-        }
-      };
+      return createFollowersLookupResponse();
     }
 
     requestedTimelineUrls.push(url);
     timelineRequestCount += 1;
 
     if (timelineRequestCount === 2) {
-      return {
-        ok: true,
-        async json() {
-          return {
-            data: {
-              user: {
-                result: {
-                  timeline: {
-                    timeline: {
-                      instructions: [{
-                        entries: [
-                          {
-                            content: {
-                              itemContent: {
-                                user_results: {
-                                  result: {
-                                    core: { screen_name: 'Alice' },
-                                    relationship_perspectives: { blocking: false },
-                                    rest_id: '101'
-                                  }
-                                }
-                              }
-                            }
-                          },
-                          {
-                            content: {
-                              cursorType: 'Bottom',
-                              value: 'cursor-bottom-2'
-                            }
-                          }
-                        ]
-                      }]
-                    }
-                  }
-                }
-              }
-            }
-          };
-        }
-      };
+      return createFollowersTimelineResponse([
+        createFollowersUserEntry('Alice', '101'),
+        createFollowersBottomCursorEntry('cursor-bottom-2')
+      ]);
     }
 
-    return {
-      ok: true,
-      async json() {
-        return {
-          data: {
-            user: {
-              result: {
-                timeline: {
-                  timeline: {
-                    instructions: [{
-                      entries: [{
-                        content: {
-                          cursorType: 'Bottom',
-                          value: `cursor-bottom-${timelineRequestCount}`
-                        }
-                      }]
-                    }]
-                  }
-                }
-              }
-            }
-          }
-        };
-      }
-    };
+    return createFollowersTimelineResponse([
+      createFollowersBottomCursorEntry(`cursor-bottom-${timelineRequestCount}`)
+    ]);
   }
 
   const preview = await scanFollowersForBlocking({
@@ -5447,6 +5904,195 @@ test('extractGraphqlQueryIdsFromScriptText reads query ids near an operation nam
   assert.deepEqual(extractGraphqlQueryIdsFromScriptText(scriptText, 'Followers'), ['dynamicFollowersQueryId']);
 });
 
+test('extractGraphqlQueryIdsFromScriptText reads Relay params ids without crossing neighboring operations', () => {
+  const scriptText = 'params:{id:`XO1grMZIsFy1YSyn6VDfkA`,metadata:{},name:`followersQuery`,operationKind:`query`,text:null}'
+    + ',params:{id:`CXZm7bhLdirFljJhiA2mKg`,metadata:{},name:`followingQuery`,operationKind:`query`,text:null}';
+
+  assert.deepEqual(extractGraphqlQueryIdsFromScriptText(scriptText, 'followersQuery'), ['XO1grMZIsFy1YSyn6VDfkA']);
+  assert.deepEqual(extractGraphqlQueryIdsFromScriptText(scriptText, 'followingQuery'), ['CXZm7bhLdirFljJhiA2mKg']);
+  assert.deepEqual(extractGraphqlQueryIdsFromScriptText(scriptText, 'UserByScreenName'), []);
+});
+
+test('extractGraphqlQueryIdsFromScriptText keeps Relay ids within their own params object', () => {
+  const neighboringFragment = 'a={params:{id:"otherQueryId01",metadata:{},name:"otherQuery"}},'
+    + 'b={fragment:{name:"followersQuery"},params:{id:"rightQueryId02",metadata:{},name:"followersQuery"}};';
+  const nestedMetadataName = 'params:{id:"wrongNestedId01",metadata:{name:"followersQuery"},name:"otherQuery"}';
+  const spacedRelay = 'params: { id: "spacedQueryId01", metadata: {}, name: "followersQuery" }';
+
+  assert.deepEqual(extractGraphqlQueryIdsFromScriptText(neighboringFragment, 'followersQuery'), ['rightQueryId02']);
+  assert.deepEqual(extractGraphqlQueryIdsFromScriptText(nestedMetadataName, 'followersQuery'), []);
+  assert.deepEqual(extractGraphqlQueryIdsFromScriptText(spacedRelay, 'followersQuery'), ['spacedQueryId01']);
+});
+
+test('discoverGraphqlQueryIds prioritizes x-web assets over the first forty DOM scripts', async () => {
+  const requestedUrls = [];
+  const oldScripts = Array.from({ length: 40 }, (_, index) => ({
+    src: `https://abs.twimg.com/responsive-web/client-web/old-${index}.js`
+  }));
+  const documentRef = {
+    baseURI: 'https://x.com/Alice',
+    location: { origin: 'https://x.com' },
+    querySelectorAll() {
+      return [
+        ...oldScripts,
+        { src: 'https://abs.twimg.com/x-web/x-web/assets/route-chunk.js' }
+      ];
+    }
+  };
+
+  async function fetchImpl(url) {
+    requestedUrls.push(url);
+
+    return {
+      ok: true,
+      async text() {
+        return url.includes('/x-web/')
+          ? 'params:{id:`relayFollowersQueryId`,metadata:{},name:`RelayRouteTest`,operationKind:`query`}'
+          : 'const op={queryId:"legacyFollowersQueryId",operationName:"RelayRouteTest"};';
+      }
+    };
+  }
+
+  const queryIds = await discoverGraphqlQueryIds('RelayRouteTest', {
+    documentRef,
+    fetchImpl
+  });
+
+  assert.deepEqual(queryIds, ['relayFollowersQueryId']);
+  assert.equal(requestedUrls[0], 'https://abs.twimg.com/x-web/x-web/assets/route-chunk.js');
+});
+
+test('discoverGraphqlQueryIds reads modulepreload resources from performance entries', async () => {
+  const requestedUrls = [];
+  const documentRef = {
+    baseURI: 'https://x.com/Alice',
+    location: { origin: 'https://x.com' },
+    defaultView: {
+      performance: {
+        getEntriesByType(type) {
+          return type === 'resource'
+            ? [{
+              initiatorType: 'link',
+              name: 'https://abs.twimg.com/x-web/x-web/assets/route-chunk.js'
+            }]
+            : [];
+        }
+      }
+    },
+    querySelectorAll() {
+      return [];
+    }
+  };
+
+  async function fetchImpl(url) {
+    requestedUrls.push(url);
+
+    return {
+      ok: true,
+      async text() {
+        return 'params:{id:`performanceFollowersQueryId`,metadata:{},name:`PerformanceRouteTest`,operationKind:`query`}';
+      }
+    };
+  }
+
+  const queryIds = await discoverGraphqlQueryIds('PerformanceRouteTest', {
+    documentRef,
+    fetchImpl
+  });
+
+  assert.deepEqual(queryIds, ['performanceFollowersQueryId']);
+  assert.deepEqual(requestedUrls, ['https://abs.twimg.com/x-web/x-web/assets/route-chunk.js']);
+});
+
+test('discoverGraphqlQueryIds skips excluded query ids and keeps scanning later assets', async () => {
+  const requestedUrls = [];
+  const documentRef = {
+    baseURI: 'https://x.com/Alice',
+    location: { origin: 'https://x.com' },
+    querySelectorAll() {
+      return [
+        { src: 'https://abs.twimg.com/x-web/x-web/assets/old.js' },
+        { src: 'https://abs.twimg.com/x-web/x-web/assets/new.js' }
+      ];
+    }
+  };
+
+  async function fetchImpl(url) {
+    requestedUrls.push(url);
+
+    return {
+      ok: true,
+      async text() {
+        return url.endsWith('/old.js')
+          ? 'params:{id:`oldExcludedQueryId`,metadata:{},name:`ExcludeAssetTest`,operationKind:`query`}'
+          : 'params:{id:`newWorkingQueryId`,metadata:{},name:`ExcludeAssetTest`,operationKind:`query`}';
+      }
+    };
+  }
+
+  const queryIds = await discoverGraphqlQueryIds('ExcludeAssetTest', {
+    documentRef,
+    excludeQueryIds: ['oldExcludedQueryId'],
+    fetchImpl
+  });
+
+  assert.deepEqual(queryIds, ['newWorkingQueryId']);
+  assert.equal(requestedUrls.length, 2);
+});
+
+test('discoverGraphqlQueryIds filters cached ids by excludeQueryIds and rescans when the cache is fully excluded', async () => {
+  const contentState = globalThis.EasyTweetBlockContent.contentState;
+  let fetchCount = 0;
+
+  contentState.graphqlQueryIdCache.set('CachedPartialExcludeTest', {
+    createdAt: Date.now(),
+    queryIds: ['cachedExcludedId', 'cachedUsableId']
+  });
+  contentState.graphqlQueryIdCache.set('CachedFullExcludeTest', {
+    createdAt: Date.now(),
+    queryIds: ['cachedStaleId']
+  });
+
+  const partialQueryIds = await discoverGraphqlQueryIds('CachedPartialExcludeTest', {
+    documentRef: {
+      baseURI: 'https://x.com/Alice',
+      location: { origin: 'https://x.com' },
+      querySelectorAll() {
+        return [];
+      }
+    },
+    excludeQueryIds: ['cachedExcludedId'],
+    fetchImpl: async () => {
+      fetchCount += 1;
+      throw new Error('cache hit should not fetch scripts');
+    }
+  });
+
+  const fullQueryIds = await discoverGraphqlQueryIds('CachedFullExcludeTest', {
+    documentRef: {
+      baseURI: 'https://x.com/Alice',
+      location: { origin: 'https://x.com' },
+      querySelectorAll() {
+        return [{ src: 'https://abs.twimg.com/x-web/x-web/assets/rescan.js' }];
+      }
+    },
+    excludeQueryIds: ['cachedStaleId'],
+    fetchImpl: async () => {
+      fetchCount += 1;
+      return {
+        ok: true,
+        async text() {
+          return 'params:{id:`rescannedQueryId`,metadata:{},name:`CachedFullExcludeTest`,operationKind:`query`}';
+        }
+      };
+    }
+  });
+
+  assert.deepEqual(partialQueryIds, ['cachedUsableId']);
+  assert.deepEqual(fullQueryIds, ['rescannedQueryId']);
+  assert.equal(fetchCount, 1);
+});
+
 test('fetchFollowersPage tries known followers query ids before dynamic discovery', async () => {
   const requestedUrls = [];
   const documentRef = {
@@ -5468,9 +6114,9 @@ test('fetchFollowersPage tries known followers query ids before dynamic discover
       async json() {
         return {
           data: {
-            user: {
+            user_result_by_screen_name: {
               result: {
-                timeline: {
+                followers_timeline: {
                   timeline: {
                     instructions: []
                   }
@@ -5483,14 +6129,14 @@ test('fetchFollowersPage tries known followers query ids before dynamic discover
     };
   }
 
-  await fetchFollowersPage('2743192327', {
+  await fetchFollowersPage('Google', {
     documentRef,
     fetchImpl,
     queryIds: ['staticFollowersQueryId']
   });
 
   assert.equal(requestedUrls.length, 1);
-  assert.equal(requestedUrls[0].includes('/staticFollowersQueryId/Followers'), true);
+  assert.equal(requestedUrls[0].includes('/staticFollowersQueryId/followersQuery'), true);
 });
 
 test('fetchFollowersPage discovers followers query ids after known ids fail', async () => {
@@ -5502,25 +6148,25 @@ test('fetchFollowersPage discovers followers query ids after known ids fail', as
     location: { origin: 'https://x.com' },
     querySelectorAll(selector) {
       assert.equal(selector, 'script[src], link[href]');
-      return [{ src: 'https://abs.twimg.com/responsive-web/client-web/main.js' }];
+      return [{ src: 'https://abs.twimg.com/x-web/x-web/assets/route.js' }];
     }
   };
 
   async function fetchImpl(url) {
     requestedUrls.push(url);
 
-    if (url.includes('/staticFollowersQueryId/Followers')) {
+    if (url.includes('/staticFollowersQueryId/followersQuery')) {
       return {
         ok: false,
         status: 404
       };
     }
 
-    if (url === 'https://abs.twimg.com/responsive-web/client-web/main.js') {
+    if (url === 'https://abs.twimg.com/x-web/x-web/assets/route.js') {
       return {
         ok: true,
         async text() {
-          return 'const op={queryId:"dynamicFollowersQueryId",operationName:"Followers"};';
+          return 'params:{id:`dynamicFollowersQueryId`,metadata:{},name:`followersQuery`,operationKind:`query`,text:null}';
         }
       };
     }
@@ -5530,9 +6176,9 @@ test('fetchFollowersPage discovers followers query ids after known ids fail', as
       async json() {
         return {
           data: {
-            user: {
+            user_result_by_screen_name: {
               result: {
-                timeline: {
+                followers_timeline: {
                   timeline: {
                     instructions: []
                   }
@@ -5545,15 +6191,145 @@ test('fetchFollowersPage discovers followers query ids after known ids fail', as
     };
   }
 
-  await fetchFollowersPage('2743192327', {
+  await fetchFollowersPage('Google', {
     documentRef,
     fetchImpl,
     queryIds: ['staticFollowersQueryId']
   });
 
-  assert.equal(requestedUrls[0].includes('/staticFollowersQueryId/Followers'), true);
-  assert.equal(requestedUrls[1], 'https://abs.twimg.com/responsive-web/client-web/main.js');
-  assert.equal(requestedUrls[2].includes('/dynamicFollowersQueryId/Followers'), true);
+  assert.equal(requestedUrls[0].includes('/staticFollowersQueryId/followersQuery'), true);
+  assert.equal(requestedUrls[1], 'https://abs.twimg.com/x-web/x-web/assets/route.js');
+  assert.equal(requestedUrls[2].includes('/dynamicFollowersQueryId/followersQuery'), true);
+});
+
+test('fetchFollowersPage continues discovery when a discovered query id returns 404', async () => {
+  const requestedUrls = [];
+  const oldScriptUrl = 'https://abs.twimg.com/x-web/x-web/assets/old-query.js';
+  const newScriptUrl = 'https://abs.twimg.com/x-web/x-web/assets/new-query.js';
+  const documentRef = {
+    baseURI: 'https://x.com/Google',
+    cookie: 'ct0=token123',
+    documentElement: { lang: 'en-US' },
+    location: { origin: 'https://x.com' },
+    querySelectorAll() {
+      return [{ src: oldScriptUrl }, { src: newScriptUrl }];
+    }
+  };
+
+  async function fetchImpl(url) {
+    requestedUrls.push(url);
+
+    if (url.includes('/staticFollowersQueryId/followersQuery')) {
+      return { ok: false, status: 404 };
+    }
+
+    if (url === oldScriptUrl) {
+      return {
+        ok: true,
+        async text() {
+          return 'params:{id:`staleDiscoveredQueryId`,metadata:{},name:`followersQuery`,operationKind:`query`}';
+        }
+      };
+    }
+
+    if (url === newScriptUrl) {
+      return {
+        ok: true,
+        async text() {
+          return 'params:{id:`workingDiscoveredQueryId`,metadata:{},name:`followersQuery`,operationKind:`query`}';
+        }
+      };
+    }
+
+    if (url.includes('/staleDiscoveredQueryId/followersQuery')) {
+      return { ok: false, status: 404 };
+    }
+
+    if (url.includes('/workingDiscoveredQueryId/followersQuery')) {
+      return createFollowersTimelineResponse([
+        createFollowersUserEntry('Alice', '101')
+      ]);
+    }
+
+    throw new Error(`Unexpected request: ${url}`);
+  }
+
+  const page = await fetchFollowersPage('Google', {
+    documentRef,
+    fetchImpl,
+    queryIds: ['staticFollowersQueryId']
+  });
+
+  assert.deepEqual(page.users.map((user) => user.username), ['alice']);
+  assert.equal(requestedUrls.some((url) => url.includes('/staleDiscoveredQueryId/followersQuery')), true);
+  assert.equal(requestedUrls.some((url) => url.includes('/workingDiscoveredQueryId/followersQuery')), true);
+  assert.equal(
+    requestedUrls.findIndex((url) => url.includes('/workingDiscoveredQueryId/followersQuery'))
+      > requestedUrls.findIndex((url) => url.includes('/staleDiscoveredQueryId/followersQuery')),
+    true
+  );
+});
+
+test('lookupUserRestId replaces a cached stale discovered query id after a 404', async () => {
+  const requestedUrls = [];
+  const scriptUrl = 'https://abs.twimg.com/x-web/x-web/assets/lookup-query.js';
+  const contentState = globalThis.EasyTweetBlockContent.contentState;
+  const documentRef = {
+    baseURI: 'https://x.com/Felixmfdo',
+    cookie: 'ct0=token123',
+    documentElement: { lang: 'en-US' },
+    location: { origin: 'https://x.com' },
+    querySelectorAll() {
+      return [{ src: scriptUrl }];
+    }
+  };
+
+  contentState.graphqlQueryIdCache.set('UserByScreenName', {
+    createdAt: Date.now(),
+    queryIds: ['staleCachedLookupId']
+  });
+
+  async function fetchImpl(url) {
+    requestedUrls.push(url);
+
+    if (url.includes('/staticLookupQueryId/UserByScreenName')) {
+      return { ok: false, status: 404 };
+    }
+
+    if (url.includes('/staleCachedLookupId/UserByScreenName')) {
+      return { ok: false, status: 404 };
+    }
+
+    if (url === scriptUrl) {
+      return {
+        ok: true,
+        async text() {
+          return 'params:{id:`freshUserLookupId`,metadata:{},name:`UserByScreenName`,operationKind:`query`}';
+        }
+      };
+    }
+
+    if (url.includes('/freshUserLookupId/UserByScreenName')) {
+      return createFollowersLookupResponse('2057563419742486528');
+    }
+
+    throw new Error(`Unexpected request: ${url}`);
+  }
+
+  const restId = await lookupUserRestId('Felixmfdo', {
+    cache: new Map(),
+    documentRef,
+    fetchImpl,
+    queryIds: ['staticLookupQueryId']
+  });
+
+  assert.equal(restId, '2057563419742486528');
+  assert.equal(requestedUrls.some((url) => url.includes('/staleCachedLookupId/UserByScreenName')), true);
+  assert.equal(requestedUrls.some((url) => url.includes('/freshUserLookupId/UserByScreenName')), true);
+  assert.deepEqual(
+    contentState.graphqlQueryIdCache.get('UserByScreenName')?.queryIds.includes('staleCachedLookupId'),
+    false
+  );
 });
 
 test('discoverGraphqlQueryIds returns matching ids from X script assets', async () => {
@@ -5618,7 +6394,7 @@ test('fetchFollowersPage includes generated x-client-transaction-id when availab
 
   globalThis.EasyTweetBlockContent.tryGenerateXClientTransactionId = async (method, path) => {
     assert.equal(method, 'GET');
-    assert.equal(path, '/i/api/graphql/workingFollowersQueryId/Followers');
+    assert.equal(path, '/i/api/graphql/workingFollowersQueryId/followersQuery');
     return 'generated-transaction-id';
   };
 
@@ -5630,9 +6406,9 @@ test('fetchFollowersPage includes generated x-client-transaction-id when availab
       async json() {
         return {
           data: {
-            user: {
+            user_result_by_screen_name: {
               result: {
-                timeline: {
+                followers_timeline: {
                   timeline: {
                     instructions: []
                   }
@@ -5645,7 +6421,7 @@ test('fetchFollowersPage includes generated x-client-transaction-id when availab
     };
   }
 
-  await fetchFollowersPage('2743192327', {
+  await fetchFollowersPage('Google', {
     documentRef: {
       cookie: 'ct0=token123',
       documentElement: { lang: 'en-US' },
@@ -5750,51 +6526,16 @@ test('scanFollowersForBlocking stops scanning and limits request count when it h
 
   async function fetchImpl(url) {
     if (url.includes('/UserByScreenName')) {
-      return {
-        ok: true,
-        async json() {
-          return {
-            data: {
-              user: {
-                result: {
-                  rest_id: '999'
-                }
-              }
-            }
-          };
-        }
-      };
+      return createFollowersLookupResponse();
     }
 
     requestedTimelineUrls.push(url);
     timelineRequestCount += 1;
 
     // Return empty pages with cursor indefinitely
-    return {
-      ok: true,
-      async json() {
-        return {
-          data: {
-            user: {
-              result: {
-                timeline: {
-                  timeline: {
-                    instructions: [{
-                      entries: [{
-                        content: {
-                          cursorType: 'Bottom',
-                          value: `cursor-bottom-${timelineRequestCount}`
-                        }
-                      }]
-                    }]
-                  }
-                }
-              }
-            }
-          }
-        };
-      }
-    };
+    return createFollowersTimelineResponse([
+      createFollowersBottomCursorEntry(`cursor-bottom-${timelineRequestCount}`)
+    ]);
   }
 
   const preview = await scanFollowersForBlocking({

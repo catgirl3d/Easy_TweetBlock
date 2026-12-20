@@ -63,7 +63,6 @@
     normalizeFollowersSource
   } = followersApi;
   const {
-    FOLLOWERS_FEATURES,
     USER_BY_SCREEN_NAME_FEATURES
   } = contentFeaturesApi;
   const {
@@ -81,36 +80,50 @@
 
   const X_WEB_BEARER_TOKEN = 'Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA';
   const USER_BY_SCREEN_NAME_QUERY_IDS = Object.freeze([
-    'IGgvgiOx4QZndDHuD3x9TQ',
-    'NimuplG1OB7Fd2btCLdBOw',
-    'xc8f1g7BYqr6VTzTbvNlGw',
-    'ck5KkZ8t5cOmoLssopN99Q',
-    'BQ6xjFU6Mgm-WhEP3OiT9w'
+    'GKel4CWaF_QgTXfO5guBEA'
   ]);
-  const USER_BY_SCREEN_NAME_FEATURES_PARAM = JSON.stringify(USER_BY_SCREEN_NAME_FEATURES);
   const USER_BY_SCREEN_NAME_FIELD_TOGGLES = Object.freeze({
     withAuxiliaryUserLabels: true
   });
-  const USER_BY_SCREEN_NAME_FIELD_TOGGLES_PARAM = JSON.stringify(USER_BY_SCREEN_NAME_FIELD_TOGGLES);
+  const USER_BY_SCREEN_NAME_PROVIDED_VARIABLES = Object.freeze({
+    __relay_internal__pv__xclientsfeaturesappviewercansendmoneyrelayprovider: false,
+    __relay_internal__pv__xclientsfeaturesappviewerisloggedinrelayprovider: true
+  });
   const FOLLOWERS_QUERY_IDS = Object.freeze([
-    '4yeuNabfz3qFlfncCAy8Yw',
-    '_wt2xR9Ozi8ZI7agzWf_bw'
+    'XO1grMZIsFy1YSyn6VDfkA'
   ]);
   const FOLLOWING_QUERY_IDS = Object.freeze([
-    'eNoXdfXv5rU75RBzlmfuPA'
+    'CXZm7bhLdirFljJhiA2mKg'
   ]);
+  const FOLLOW_TIMELINE_PROVIDED_VARIABLES = Object.freeze({
+    __relay_internal__pv__xclientsfeaturesappviewerisloggedinrelayprovider: true,
+    __relay_internal__pv__xclientsfeaturestweetcomponentssupplementaryframeenabledrelayprovider: false,
+    __relay_internal__pv__replydownvoteenabledrelayprovider: false,
+    __relay_internal__pv__xclientsfeaturestweetcomponentspostctapostctafetchenabledrelayprovider: false,
+    __relay_internal__pv__xclientsfeaturestweetcomponentsgrokanalyzepostrelayprovider: false,
+    __relay_internal__pv__xclientsfeaturestranslationgroktranslatedpostenabledrelayprovider: false,
+    __relay_internal__pv__xclientsfeaturestranslationnoteautotranslationenabledrelayprovider: false,
+    __relay_internal__pv__brandpartnerlabelenabledrelayprovider: false,
+    __relay_internal__pv__brandpartnerreviewenabledrelayprovider: false,
+    __relay_internal__pv__xclientsfeaturestweetcomponentsmediavideochaptersfetchenabledrelayprovider: false,
+    __relay_internal__pv__composerv2enabledrelayprovider: false,
+    __relay_internal__pv__xclientsfeaturestweetliveeventpostcontextliveeventpostcontextenabledrelayprovider: false,
+    __relay_internal__pv__xclientsfeaturestweetsportspostcontextenabledrelayprovider: false,
+    __relay_internal__pv__timelineuserbioautotranslationrelayprovider: false
+  });
   const FOLLOW_TIMELINE_SOURCE_CONFIGS = Object.freeze({
     [FOLLOWERS_SOURCES.followers]: Object.freeze({
-      operationName: 'Followers',
-      queryIds: FOLLOWERS_QUERY_IDS
+      operationName: 'followersQuery',
+      queryIds: FOLLOWERS_QUERY_IDS,
+      timelineField: 'followers_timeline'
     }),
     [FOLLOWERS_SOURCES.following]: Object.freeze({
-      operationName: 'Following',
-      queryIds: FOLLOWING_QUERY_IDS
+      operationName: 'followingQuery',
+      queryIds: FOLLOWING_QUERY_IDS,
+      timelineField: 'following_timeline'
     })
   });
-  const FOLLOWERS_FEATURES_PARAM = JSON.stringify(FOLLOWERS_FEATURES);
-  const FOLLOWERS_PAGE_SIZE = 50;
+  const FOLLOWERS_PAGE_SIZE = 20;
   const MAX_FOLLOWER_SCAN_INSPECTED_USERS = MAX_FOLLOWERS_SCAN_LIMIT * 2;
   const GRAPHQL_DISCOVERY_CACHE_TTL_MS = 5 * 60 * 1000;
   const GRAPHQL_DISCOVERY_OPERATION_WINDOW_SIZE = 700;
@@ -237,6 +250,25 @@
   function collectGraphqlDiscoveryScriptUrls(documentRef = document, baseOrigin = DEFAULT_X_ORIGIN) {
     const scriptUrls = new Set();
     const baseUrl = documentRef?.baseURI || documentRef?.location?.href || baseOrigin;
+    const performanceRef = documentRef?.defaultView?.performance || globalThis.performance;
+
+    let performanceEntries = [];
+
+    try {
+      const resourceEntries = typeof performanceRef?.getEntriesByType === 'function'
+        ? performanceRef.getEntriesByType('resource')
+        : [];
+      performanceEntries = Array.isArray(resourceEntries) ? resourceEntries : [];
+    } catch {
+      performanceEntries = [];
+    }
+
+    for (let index = performanceEntries.length - 1; index >= 0; index -= 1) {
+      const entry = performanceEntries[index];
+
+      addDiscoverableScriptUrl(scriptUrls, entry?.name || '', baseUrl);
+    }
+
     const scriptElements = typeof documentRef?.querySelectorAll === 'function'
       ? Array.from(documentRef.querySelectorAll('script[src], link[href]'))
       : Array.from(documentRef?.scripts || []);
@@ -251,35 +283,11 @@
           || '',
         baseUrl
       );
-
-      if (scriptUrls.size >= GRAPHQL_DISCOVERY_SCRIPT_LIMIT) {
-        return [...scriptUrls];
-      }
     }
 
-    const performanceRef = documentRef?.defaultView?.performance || globalThis.performance;
-
-    try {
-      const entries = typeof performanceRef?.getEntriesByType === 'function'
-        ? performanceRef.getEntriesByType('resource')
-        : [];
-
-      for (const entry of entries) {
-        if (entry?.initiatorType && entry.initiatorType !== 'script') {
-          continue;
-        }
-
-        addDiscoverableScriptUrl(scriptUrls, entry?.name || '', baseUrl);
-
-        if (scriptUrls.size >= GRAPHQL_DISCOVERY_SCRIPT_LIMIT) {
-          break;
-        }
-      }
-    } catch {
-      // Performance entries are only an optimization; DOM script tags are enough when available.
-    }
-
-    return [...scriptUrls];
+    return [...scriptUrls]
+      .sort((leftUrl, rightUrl) => Number(rightUrl.includes('/x-web/')) - Number(leftUrl.includes('/x-web/')))
+      .slice(0, GRAPHQL_DISCOVERY_SCRIPT_LIMIT);
   }
 
   function addUniqueQueryIds(targetQueryIds, queryIds) {
@@ -306,7 +314,8 @@
     const escapedOperationName = escapeRegExp(operationName);
     const operationPatterns = [
       new RegExp(`["']?queryId["']?\\s*:\\s*["']([A-Za-z0-9_-]{10,})["'][^{}]{0,${GRAPHQL_DISCOVERY_OPERATION_WINDOW_SIZE}}["']?operationName["']?\\s*:\\s*["']${escapedOperationName}["']`, 'g'),
-      new RegExp(`["']?operationName["']?\\s*:\\s*["']${escapedOperationName}["'][^{}]{0,${GRAPHQL_DISCOVERY_OPERATION_WINDOW_SIZE}}["']?queryId["']?\\s*:\\s*["']([A-Za-z0-9_-]{10,})["']`, 'g')
+      new RegExp(`["']?operationName["']?\\s*:\\s*["']${escapedOperationName}["'][^{}]{0,${GRAPHQL_DISCOVERY_OPERATION_WINDOW_SIZE}}["']?queryId["']?\\s*:\\s*["']([A-Za-z0-9_-]{10,})["']`, 'g'),
+      new RegExp(`params:\\s*\\{\\s*id:\\s*["'\`]([A-Za-z0-9_-]{10,})["'\`]\\s*,\\s*metadata:\\s*\\{\\s*\\}\\s*,\\s*name:\\s*["'\`]${escapedOperationName}["'\`]`, 'g')
     ];
 
     for (const operationPattern of operationPatterns) {
@@ -332,9 +341,38 @@
     return namespace.contentState.graphqlQueryIdCache;
   }
 
+  function removeGraphqlQueryIdFromCache(operationName, queryId) {
+    const normalizedQueryId = normalizeGraphqlQueryIds([queryId])[0];
+
+    if (!normalizedQueryId) {
+      return;
+    }
+
+    const cache = getGraphqlQueryIdCache();
+    const cachedEntry = cache.get(operationName);
+
+    if (!cachedEntry || !Array.isArray(cachedEntry.queryIds) || !cachedEntry.queryIds.includes(normalizedQueryId)) {
+      return;
+    }
+
+    const remainingQueryIds = cachedEntry.queryIds
+      .filter((cachedQueryId) => cachedQueryId !== normalizedQueryId);
+
+    if (remainingQueryIds.length) {
+      cache.set(operationName, {
+        createdAt: cachedEntry.createdAt,
+        queryIds: remainingQueryIds
+      });
+      return;
+    }
+
+    cache.delete(operationName);
+  }
+
   async function discoverGraphqlQueryIds(operationName, options = {}) {
     const {
       documentRef = document,
+      excludeQueryIds = [],
       fetchImpl = globalThis.fetch,
       baseOrigin = documentRef?.location?.origin || DEFAULT_X_ORIGIN,
       signal = null
@@ -342,12 +380,18 @@
     const cache = getGraphqlQueryIdCache();
     const cacheKey = operationName;
     const cachedEntry = cache.get(cacheKey);
+    const excludedQueryIdSet = new Set(normalizeGraphqlQueryIds(excludeQueryIds));
     const now = Date.now();
 
     signal?.throwIfAborted?.();
 
     if (cachedEntry && now - cachedEntry.createdAt < GRAPHQL_DISCOVERY_CACHE_TTL_MS) {
-      return cachedEntry.queryIds;
+      const cachedUsableQueryIds = cachedEntry.queryIds
+        .filter((queryId) => !excludedQueryIdSet.has(queryId));
+
+      if (cachedUsableQueryIds.length) {
+        return cachedUsableQueryIds;
+      }
     }
 
     const scriptUrls = collectGraphqlDiscoveryScriptUrls(documentRef, baseOrigin);
@@ -377,8 +421,10 @@
         }
 
         const discoveredQueryIds = extractGraphqlQueryIdsFromScriptText(await response.text(), operationName);
+        const usableQueryIds = discoveredQueryIds
+          .filter((queryId) => !excludedQueryIdSet.has(queryId));
 
-        if (!discoveredQueryIds.length) {
+        if (!usableQueryIds.length) {
           continue;
         }
 
@@ -388,10 +434,10 @@
         });
         logContentApiInfo('Discovered GraphQL query ids from X script asset.', {
           operationName,
-          queryIds: discoveredQueryIds,
+          queryIds: usableQueryIds,
           scriptUrl
         });
-        return discoveredQueryIds;
+        return usableQueryIds;
       } catch (error) {
         if (namespace.isAbortError(error) || signal?.aborted) {
           throw signal?.reason || error;
@@ -460,21 +506,24 @@
   }
 
   function buildUserLookupUrls(screenName, baseOrigin = DEFAULT_X_ORIGIN, queryIds = USER_BY_SCREEN_NAME_QUERY_IDS) {
-    if (!screenName) {
+    const normalizedScreenName = typeof screenName === 'string'
+      ? screenName.trim().replace(/^@/, '')
+      : '';
+
+    if (!normalizedScreenName) {
       return [];
     }
 
     const variablesParam = JSON.stringify({
-      screen_name: screenName,
-      withGrokTranslatedBio: false
+      screenName: normalizedScreenName,
+      withIdentity: false,
+      ...USER_BY_SCREEN_NAME_PROVIDED_VARIABLES
     });
 
     return queryIds.map((queryId) => {
       const lookupUrl = new URL(`/i/api/graphql/${queryId}/UserByScreenName`, baseOrigin);
 
       lookupUrl.searchParams.set('variables', variablesParam);
-      lookupUrl.searchParams.set('features', USER_BY_SCREEN_NAME_FEATURES_PARAM);
-      lookupUrl.searchParams.set('fieldToggles', USER_BY_SCREEN_NAME_FIELD_TOGGLES_PARAM);
 
       return lookupUrl.toString();
     });
@@ -485,7 +534,17 @@
       return null;
     }
 
-    return payload?.data?.user?.result?.rest_id || payload?.data?.user_result_by_screen_name?.result?.rest_id || null;
+    return normalizeRestId(payload?.data?.user?.result?.rest_id)
+      || normalizeRestId(payload?.data?.user_result_by_screen_name?.result?.rest_id);
+  }
+
+  function createGraphqlErrorsError(operationName, graphqlErrors) {
+    const errorMessage = graphqlErrors
+      .map((error) => error?.message)
+      .filter(Boolean)
+      .join('; ') || 'Unknown GraphQL error';
+
+    return new Error(`${operationName} returned GraphQL errors: ${errorMessage}`);
   }
 
   function extractTimelineInstructions(payload, pathSegments) {
@@ -493,7 +552,7 @@
 
     for (const segment of pathSegments) {
       if (!current || typeof current !== 'object') {
-        return [];
+        return null;
       }
 
       current = current[segment];
@@ -507,7 +566,7 @@
       return current.instructions;
     }
 
-    return [];
+    return null;
   }
 
   function extractFollowersEntryUserResults(entry) {
@@ -531,6 +590,28 @@
     return userResults;
   }
 
+  function parseTimelineOwnerRestId(payload) {
+    const result = payload?.data?.user_result_by_screen_name?.result;
+    const directRestId = normalizeRestId(result?.rest_id);
+
+    if (directRestId) {
+      return directRestId;
+    }
+
+    if (typeof result?.id !== 'string' || typeof globalThis.atob !== 'function') {
+      return null;
+    }
+
+    try {
+      const decodedId = globalThis.atob(result.id.trim());
+      const decodedRestIdMatch = decodedId.match(/^User:(\d+)$/);
+
+      return decodedRestIdMatch ? normalizeRestId(decodedRestIdMatch[1]) : null;
+    } catch {
+      return null;
+    }
+  }
+
   function parseFollowersUserResult(userResult) {
     if (!userResult || typeof userResult !== 'object') {
       return null;
@@ -546,16 +627,51 @@
       return null;
     }
 
+    if (typeof relationshipPerspectives.blocking !== 'boolean') {
+      throw new Error('Followers timeline user entry is missing relationship_perspectives.blocking.');
+    }
+
     return {
       blockedBy: Boolean(relationshipPerspectives.blocked_by),
-      blocking: Boolean(relationshipPerspectives.blocking),
+      blocking: relationshipPerspectives.blocking,
       restId,
       username
     };
   }
 
-  function parseFollowersPage(payload) {
-    const instructions = extractTimelineInstructions(payload, ['data', 'user', 'result', 'timeline']);
+  function parseFollowersPage(payload, source = DEFAULT_FOLLOWERS_SOURCE, expectedRestId = '') {
+    const sourceConfig = getFollowTimelineSourceConfig(source);
+    const graphqlErrors = Array.isArray(payload?.errors) ? payload.errors : [];
+
+    if (graphqlErrors.length) {
+      throw createGraphqlErrorsError(sourceConfig.operationName, graphqlErrors);
+    }
+
+    const normalizedExpectedRestId = normalizeRestId(expectedRestId);
+
+    if (normalizedExpectedRestId) {
+      const ownerRestId = parseTimelineOwnerRestId(payload);
+
+      if (!ownerRestId) {
+        throw new Error(`${sourceConfig.operationName} response did not include a valid result.rest_id.`);
+      }
+
+      if (ownerRestId !== normalizedExpectedRestId) {
+        throw new Error(`${sourceConfig.operationName} returned a timeline for a different account (rest_id ${ownerRestId}, expected ${normalizedExpectedRestId}).`);
+      }
+    }
+
+    const instructions = extractTimelineInstructions(payload, [
+      'data',
+      'user_result_by_screen_name',
+      'result',
+      sourceConfig.timelineField
+    ]);
+
+    if (!instructions) {
+      throw new Error(`${sourceConfig.operationName} response did not include ${sourceConfig.timelineField}.timeline.instructions.`);
+    }
+
     const users = [];
     let nextCursor = null;
 
@@ -575,7 +691,9 @@
           }
         }
 
-        if (entry?.content?.cursorType === 'Bottom' && typeof entry?.content?.value === 'string' && entry.content.value) {
+        const cursorType = entry?.content?.cursor_type ?? entry?.content?.cursorType;
+
+        if (cursorType === 'Bottom' && typeof entry?.content?.value === 'string' && entry.content.value) {
           nextCursor = entry.content.value;
         }
       }
@@ -601,11 +719,23 @@
     return normalizedText ? normalizedText.slice(0, 200) : 'empty response body';
   }
 
-  async function readJsonResponse(response, contextLabel) {
+  async function readJsonResponse(response, contextLabel, signal = null) {
     const responseStatus = response?.status || 'unknown';
 
     if (typeof response?.text === 'function') {
-      const responseText = await response.text();
+      let responseText;
+
+      try {
+        responseText = await response.text();
+      } catch (error) {
+        if (namespace.isAbortError(error) || signal?.aborted) {
+          throw signal?.reason || error;
+        }
+
+        throw error;
+      }
+
+      signal?.throwIfAborted?.();
 
       try {
         return JSON.parse(responseText);
@@ -616,20 +746,74 @@
     }
 
     if (typeof response?.json === 'function') {
+      let payload;
+
       try {
-        return await response.json();
+        payload = await response.json();
       } catch (error) {
+        if (namespace.isAbortError(error) || signal?.aborted) {
+          throw signal?.reason || error;
+        }
+
         throw new Error(`${contextLabel} returned invalid JSON (status ${responseStatus}): ${error instanceof Error ? error.message : String(error)}`);
       }
+
+      signal?.throwIfAborted?.();
+      return payload;
     }
 
     throw new Error(`${contextLabel} did not expose a readable response body.`);
   }
 
-  function buildFollowersLookupUrls(userId, options = {}) {
-    const normalizedUserId = normalizeRestId(userId);
+  function summarizeGraphqlErrorBody(responseText) {
+    let payload = null;
 
-    if (!normalizedUserId) {
+    try {
+      payload = JSON.parse(responseText);
+    } catch (error) {
+      return formatResponseBodySnippet(responseText);
+    }
+
+    const firstError = Array.isArray(payload?.errors) ? payload.errors[0] : null;
+    const message = typeof firstError?.message === 'string' ? firstError.message.trim() : '';
+    const code = typeof firstError?.code === 'string'
+      ? firstError.code.trim()
+      : (typeof firstError?.extensions?.code === 'string' ? firstError.extensions.code.trim() : '');
+
+    if (message) {
+      return code && code !== message ? `${code}: ${message}` : message;
+    }
+
+    return formatResponseBodySnippet(responseText);
+  }
+
+  async function createNonOkResponseError(operationName, response, signal = null) {
+    let detail = '';
+
+    signal?.throwIfAborted?.();
+
+    if (typeof response?.text === 'function') {
+      try {
+        detail = summarizeGraphqlErrorBody(await response.text());
+        signal?.throwIfAborted?.();
+      } catch (error) {
+        if (namespace.isAbortError(error) || signal?.aborted) {
+          throw signal?.reason || error;
+        }
+
+        detail = '';
+      }
+    }
+
+    return new Error(`${operationName} request failed with HTTP ${response.status}${detail ? `: ${detail}` : ''}`);
+  }
+
+  function buildFollowersLookupUrls(screenName, options = {}) {
+    const normalizedScreenName = typeof screenName === 'string'
+      ? screenName.trim().replace(/^@/, '')
+      : '';
+
+    if (!normalizedScreenName) {
       return [];
     }
 
@@ -642,10 +826,9 @@
     const sourceConfig = getFollowTimelineSourceConfig(source);
     const queryIds = options.queryIds || sourceConfig.queryIds;
     const variables = {
-      userId: normalizedUserId,
       count: clampRoundedNumber(count, FOLLOWERS_PAGE_SIZE, 1, FOLLOWERS_PAGE_SIZE),
-      includePromotedContent: false,
-      withGrokTranslatedBio: true
+      screenName: normalizedScreenName,
+      ...FOLLOW_TIMELINE_PROVIDED_VARIABLES
     };
 
     if (cursor) {
@@ -658,23 +841,25 @@
       const lookupUrl = new URL(`/i/api/graphql/${queryId}/${sourceConfig.operationName}`, baseOrigin);
 
       lookupUrl.searchParams.set('variables', variablesParam);
-      lookupUrl.searchParams.set('features', FOLLOWERS_FEATURES_PARAM);
 
       return lookupUrl.toString();
     });
   }
 
-  async function fetchFollowersPage(userId, options = {}) {
-    const normalizedUserId = normalizeRestId(userId);
+  async function fetchFollowersPage(screenName, options = {}) {
+    const normalizedScreenName = typeof screenName === 'string'
+      ? screenName.trim().replace(/^@/, '')
+      : '';
 
-    if (!normalizedUserId) {
-      throw new Error('Missing user ID for followers lookup.');
+    if (!normalizedScreenName) {
+      throw new Error('Missing screen name for followers lookup.');
     }
 
     const {
       count = FOLLOWERS_PAGE_SIZE,
       cursor = '',
       documentRef = document,
+      expectedRestId = '',
       fetchImpl = globalThis.fetch,
       baseOrigin = documentRef?.location?.origin || DEFAULT_X_ORIGIN,
       signal = null,
@@ -683,16 +868,24 @@
     const sourceConfig = getFollowTimelineSourceConfig(source);
     const queryIds = options.queryIds || sourceConfig.queryIds;
     const primaryQueryIds = normalizeGraphqlQueryIds(queryIds);
+    const attemptedQueryIdSet = new Set(primaryQueryIds);
     let lastError = null;
+    let shouldTryDiscovery = false;
 
-    async function tryFetchFollowersPage(lookupQueryIds, source) {
+    async function tryFetchFollowersPage(lookupQueryIds, queryIdOrigin) {
       signal?.throwIfAborted?.();
 
-      const lookupUrls = buildFollowersLookupUrls(normalizedUserId, {
+      const normalizedLookupQueryIds = normalizeGraphqlQueryIds(lookupQueryIds);
+
+      for (const normalizedQueryId of normalizedLookupQueryIds) {
+        attemptedQueryIdSet.add(normalizedQueryId);
+      }
+
+      const lookupUrls = buildFollowersLookupUrls(normalizedScreenName, {
         baseOrigin,
         count,
         cursor,
-        queryIds: lookupQueryIds,
+        queryIds: normalizedLookupQueryIds,
         source: sourceConfig.source
       });
 
@@ -704,12 +897,17 @@
         count,
         cursor,
         operationName: sourceConfig.operationName,
-        queryIds: lookupQueryIds,
-        source,
-        userId: normalizedUserId
+        queryIdOrigin,
+        queryIds: normalizedLookupQueryIds,
+        screenName: normalizedScreenName,
+        source: sourceConfig.source
       });
 
-      for (const lookupUrl of lookupUrls) {
+      for (let lookupIndex = 0; lookupIndex < lookupUrls.length; lookupIndex += 1) {
+        const lookupUrl = lookupUrls[lookupIndex];
+        const lookupQueryId = normalizedLookupQueryIds[lookupIndex];
+        let response;
+
         try {
           signal?.throwIfAborted?.();
           const requestHeaders = await buildSignedXApiHeaders('GET', new URL(lookupUrl).pathname, {
@@ -722,47 +920,67 @@
             signal
           });
 
-          const response = await fetchImpl(lookupUrl, {
+          response = await fetchImpl(lookupUrl, {
             method: 'GET',
             headers: requestHeaders,
             credentials: 'include',
             mode: 'cors',
             signal
           });
-
-          if (!response.ok) {
-            lastError = new Error(`${sourceConfig.operationName} fetch failed with ${response.status} for ${lookupUrl}`);
-            logContentApiError(`${sourceConfig.operationName} request returned a non-ok response.`, {
-              source,
-              status: response.status,
-              url: lookupUrl
-            });
-            continue;
-          }
-
-          const page = parseFollowersPage(await readJsonResponse(response, `${sourceConfig.operationName} response from ${lookupUrl}`));
-
-          logContentApiInfo(`${sourceConfig.operationName} page fetched successfully.`, {
-            hasNext: page.hasNext,
-            nextCursor: page.nextCursor,
-            operationName: sourceConfig.operationName,
-            source,
-            userCount: page.users.length,
-            userId: normalizedUserId
-          });
-          return page;
         } catch (error) {
           if (namespace.isAbortError(error) || signal?.aborted) {
             throw signal?.reason || error;
           }
 
-          lastError = error;
           logContentApiError(`${sourceConfig.operationName} request threw an exception.`, {
             error,
-            source,
+            source: sourceConfig.source,
             url: lookupUrl
           });
+          throw error;
         }
+
+        if (!response.ok) {
+          const responseError = await createNonOkResponseError(sourceConfig.operationName, response, signal);
+          logContentApiError(`${sourceConfig.operationName} request returned a non-ok response.`, {
+            source: sourceConfig.source,
+            status: response.status,
+            url: lookupUrl
+          });
+
+          if (response.status === 404) {
+            lastError = responseError;
+            shouldTryDiscovery = true;
+            removeGraphqlQueryIdFromCache(sourceConfig.operationName, lookupQueryId);
+            continue;
+          }
+
+          throw responseError;
+        }
+
+        let payload;
+
+        try {
+          payload = await readJsonResponse(response, `${sourceConfig.operationName} response`, signal);
+        } catch (error) {
+          if (namespace.isAbortError(error) || signal?.aborted) {
+            throw signal?.reason || error;
+          }
+
+          throw error;
+        }
+
+        const page = parseFollowersPage(payload, sourceConfig.source, expectedRestId);
+
+        logContentApiInfo(`${sourceConfig.operationName} page fetched successfully.`, {
+          hasNext: page.hasNext,
+          nextCursor: page.nextCursor,
+          operationName: sourceConfig.operationName,
+          screenName: normalizedScreenName,
+          source: sourceConfig.source,
+          userCount: page.users.length
+        });
+        return page;
       }
 
       return null;
@@ -776,32 +994,39 @@
 
     signal?.throwIfAborted?.();
 
-    const discoveredQueryIds = await discoverGraphqlQueryIds(sourceConfig.operationName, {
-      baseOrigin,
-      documentRef,
-      fetchImpl,
-      signal
-    });
-    const primaryQueryIdSet = new Set(primaryQueryIds);
-    const discoveredOnlyQueryIds = normalizeGraphqlQueryIds(discoveredQueryIds)
-      .filter((discoveredQueryId) => !primaryQueryIdSet.has(discoveredQueryId));
+    while (shouldTryDiscovery) {
+      shouldTryDiscovery = false;
 
-    if (discoveredOnlyQueryIds.length) {
+      const discoveredQueryIds = await discoverGraphqlQueryIds(sourceConfig.operationName, {
+        baseOrigin,
+        documentRef,
+        excludeQueryIds: Array.from(attemptedQueryIdSet),
+        fetchImpl,
+        signal
+      });
+      const discoveredOnlyQueryIds = normalizeGraphqlQueryIds(discoveredQueryIds)
+        .filter((discoveredQueryId) => !attemptedQueryIdSet.has(discoveredQueryId));
+
+      if (!discoveredOnlyQueryIds.length) {
+        logContentApiInfo(`No additional discovered ${sourceConfig.operationName} query ids to try.`, {
+          attemptedQueryIds: Array.from(attemptedQueryIdSet),
+          discoveredQueryIds,
+          operationName: sourceConfig.operationName,
+          screenName: normalizedScreenName
+        });
+        break;
+      }
+
       const discoveredPage = await tryFetchFollowersPage(discoveredOnlyQueryIds, 'discovered');
 
       if (discoveredPage) {
         return discoveredPage;
       }
-    } else {
-      logContentApiInfo(`No additional discovered ${sourceConfig.operationName} query ids to try.`, {
-        discoveredQueryIds,
-        operationName: sourceConfig.operationName,
-        primaryQueryIds,
-        userId: normalizedUserId
-      });
+
+      signal?.throwIfAborted?.();
     }
 
-    throw lastError || new Error(`Unable to fetch ${sourceConfig.operationName} for user ${normalizedUserId}`);
+    throw lastError || new Error(`Unable to fetch ${sourceConfig.operationName} for @${normalizedScreenName}`);
   }
 
   async function scanFollowersForBlocking(options = {}, runtimeOptions = {}) {
@@ -963,11 +1188,12 @@
 
       signal?.throwIfAborted?.();
 
-      const page = await fetchFollowersPage(targetRestId, {
+      const page = await fetchFollowersPage(targetScreenName, {
         baseOrigin,
         count: FOLLOWERS_PAGE_SIZE,
         cursor: cursor || '',
         documentRef,
+        expectedRestId: targetRestId,
         fetchImpl,
         queryIds,
         signal,
@@ -1093,47 +1319,114 @@
       return cache.get(cacheKey);
     }
 
-    const lookupUrls = buildUserLookupUrls(normalizedScreenName, baseOrigin, queryIds);
+    const primaryQueryIds = normalizeGraphqlQueryIds(queryIds);
+    const attemptedQueryIdSet = new Set(primaryQueryIds);
     let lastError = null;
+    let shouldTryDiscovery = false;
 
-    for (const lookupUrl of lookupUrls) {
-      try {
-        signal?.throwIfAborted?.();
-        const requestHeaders = await buildSignedXApiHeaders('GET', new URL(lookupUrl).pathname, {
-          baseOrigin,
-          documentRef,
-          fetchImpl,
-          signal
-        });
-        const response = await fetchImpl(lookupUrl, {
-          method: 'GET',
-          headers: requestHeaders,
-          credentials: 'include',
-          mode: 'cors',
-          signal
-        });
+    async function tryLookupQueryIds(lookupQueryIds) {
+      const normalizedLookupQueryIds = normalizeGraphqlQueryIds(lookupQueryIds);
+
+      for (const normalizedQueryId of normalizedLookupQueryIds) {
+        attemptedQueryIdSet.add(normalizedQueryId);
+      }
+
+      const lookupUrls = buildUserLookupUrls(normalizedScreenName, baseOrigin, normalizedLookupQueryIds);
+
+      for (let lookupIndex = 0; lookupIndex < lookupUrls.length; lookupIndex += 1) {
+        const lookupUrl = lookupUrls[lookupIndex];
+        const lookupQueryId = normalizedLookupQueryIds[lookupIndex];
+        let response;
+
+        try {
+          signal?.throwIfAborted?.();
+          const requestHeaders = await buildSignedXApiHeaders('GET', new URL(lookupUrl).pathname, {
+            baseOrigin,
+            documentRef,
+            fetchImpl,
+            signal
+          });
+
+          response = await fetchImpl(lookupUrl, {
+            method: 'GET',
+            headers: requestHeaders,
+            credentials: 'include',
+            mode: 'cors',
+            signal
+          });
+        } catch (error) {
+          if (namespace.isAbortError(error) || signal?.aborted) {
+            throw signal?.reason || error;
+          }
+
+          throw error;
+        }
 
         if (!response.ok) {
-          lastError = new Error(`User lookup failed with ${response.status} for ${lookupUrl}`);
-          continue;
+          const responseError = await createNonOkResponseError('UserByScreenName', response, signal);
+
+          if (response.status === 404) {
+            lastError = responseError;
+            shouldTryDiscovery = true;
+            removeGraphqlQueryIdFromCache('UserByScreenName', lookupQueryId);
+            continue;
+          }
+
+          throw responseError;
         }
 
-        const payload = await readJsonResponse(response, `User lookup response from ${lookupUrl}`);
+        const payload = await readJsonResponse(response, 'UserByScreenName response', signal);
+        const graphqlErrors = Array.isArray(payload?.errors) ? payload.errors : [];
+
+        if (graphqlErrors.length) {
+          throw createGraphqlErrorsError('UserByScreenName', graphqlErrors);
+        }
+
         const restId = parseUserLookupRestId(payload);
 
-        if (restId) {
-          cache.set(cacheKey, restId);
-          return restId;
+        if (!restId) {
+          throw new Error(`UserByScreenName response did not include a valid rest_id for @${normalizedScreenName}.`);
         }
 
-        lastError = new Error(`User lookup response did not include rest_id for @${normalizedScreenName}`);
-      } catch (error) {
-        if (namespace.isAbortError(error) || signal?.aborted) {
-          throw signal?.reason || error;
-        }
-
-        lastError = error;
+        cache.set(cacheKey, restId);
+        return restId;
       }
+
+      return null;
+    }
+
+    const primaryRestId = await tryLookupQueryIds(primaryQueryIds);
+
+    if (primaryRestId) {
+      return primaryRestId;
+    }
+
+    signal?.throwIfAborted?.();
+
+    while (shouldTryDiscovery) {
+      shouldTryDiscovery = false;
+
+      const discoveredQueryIds = await discoverGraphqlQueryIds('UserByScreenName', {
+        baseOrigin,
+        documentRef,
+        excludeQueryIds: Array.from(attemptedQueryIdSet),
+        fetchImpl,
+        signal
+      });
+      const discoveredOnlyQueryIds = normalizeGraphqlQueryIds(discoveredQueryIds)
+        .filter((discoveredQueryId) => !attemptedQueryIdSet.has(discoveredQueryId));
+
+      if (!discoveredOnlyQueryIds.length) {
+        break;
+      }
+
+      const discoveredRestId = await tryLookupQueryIds(discoveredOnlyQueryIds);
+
+      if (discoveredRestId) {
+        return discoveredRestId;
+      }
+
+      signal?.throwIfAborted?.();
     }
 
     throw lastError || new Error(`Unable to resolve rest_id for @${normalizedScreenName}`);
