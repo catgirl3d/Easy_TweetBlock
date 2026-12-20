@@ -6,7 +6,7 @@ Easy TweetBlock — One-Click Twitter/X Blocker
 
 ## Summary
 
-Block unwanted accounts on X (Twitter) in one click, hide promoted posts and ads, and batch-block from local username lists
+Block unwanted accounts on X (Twitter), hide promoted posts and ads, batch-block from followers, following, or local username lists
 
 ## Description
 
@@ -39,5 +39,5 @@ Easy TweetBlock is an independent extension and is not affiliated with, endorsed
 
 - Data collection: none. The extension does not collect or transmit any data, and nothing is sent to the developer or third parties.
 - Required permissions: access to x.com and twitter.com (shown as 2 domains), local storage for username lists and settings, and scripting to add the block controls to X pages.
-- Tags (Basic Information): twitter, x, block, blocker, ads, promoted posts, spam, social media.
+- Tags (Developer Hub → Edit Product Page → Additional Details): twitter, social media, ad blocker. AMO only accepts its predefined tag list; free-form tags are ignored.
 - Support site: https://feedback.lisova-minds.de/

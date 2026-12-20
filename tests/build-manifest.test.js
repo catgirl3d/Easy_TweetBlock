@@ -25,7 +25,7 @@ test("buildManifest merges the Chrome overlay into the base manifest", () => {
   assert.equal(manifest.name, "Easy TweetBlock — One-Click Twitter/X Blocker");
   assert.equal(
     manifest.description,
-    "Block unwanted accounts on X (Twitter) in one click, hide promoted posts and ads, and batch-block from local username lists"
+    "Block unwanted accounts on X (Twitter), hide promoted posts and ads, batch-block from followers, following, or local username lists"
   );
   assert.equal(manifest.description.length <= 132, true);
   assert.equal("browser_specific_settings" in manifest, false);

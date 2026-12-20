@@ -6,7 +6,7 @@ Easy TweetBlock — One-Click Twitter/X Blocker
 
 ## Summary (from manifest `description`, 132 characters max)
 
-Block unwanted accounts on X (Twitter) in one click, hide promoted posts and ads, and batch-block from local username lists
+Block unwanted accounts on X (Twitter), hide promoted posts and ads, batch-block from followers, following, or local username lists
 
 ## Detailed description
 
