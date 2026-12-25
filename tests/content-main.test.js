@@ -936,6 +936,18 @@ test('readScreenNameFromTweet falls back to the avatar alt text', () => {
   assert.equal(readScreenNameFromTweet(tweet), 'Felixmfdo');
 });
 
+test('readScreenNameFromTweet falls back to the classic UserAvatar-Container test id', () => {
+  const tweet = createTweetStub({
+    '[data-testid^="UserAvatar-Container-"]': {
+      getAttribute(name) {
+        return name === 'data-testid' ? 'UserAvatar-Container-Felixmfdo' : null;
+      }
+    }
+  });
+
+  assert.equal(readScreenNameFromTweet(tweet), 'Felixmfdo');
+});
+
 test('readScreenNameFromTweet skips a quoted tweet permalink and uses the outer profile link', () => {
   const nestedArticle = { tagName: 'ARTICLE' };
   const nestedPermalink = {

@@ -3,6 +3,16 @@
 Release history and notable changes for Easy TweetBlock.
 Sections are ordered by version, newest first.
 
+## v0.3.4 (unreleased)
+
+### Fixed
+#### Block button
+- Block buttons work on both layouts X currently serves: they appear again on posts, profiles, and in follower, following, and search user lists even when X shows its previous layout, line up with X's own controls in profiles, and one-click blocking works through the post menu on that layout too.
+- The add-to-list and block buttons in user lists stay in one row again when X shows its previous layout.
+
+#### Ad filtering
+- Promoted posts are detected again when X shows its previous layout, so Hide and Hide + block work there too.
+
 ## v0.3.3 - 2026-12-20
 
 ### Changed

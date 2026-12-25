@@ -60,6 +60,10 @@
   margin-right: 8px;
 }
 
+div:has(> button[data-testid="userActions"]) > [data-easy-tweetblock-button][data-kind="native"][data-surface="profile"] {
+  margin-bottom: 12px;
+}
+
 [data-easy-tweetblock-button][data-kind="native"][data-surface="tweet"]:not([data-display-style="icon"]) {
   border: 1px solid;
   color: rgb(113, 118, 123);

@@ -43,21 +43,22 @@
     normalizeUserCellAddButtonVisibility
   } = settingsApi;
 
+  // X first moved to the new x-web markup, then switched back to its previous responsive markup, so both layouts are served. Every selector below matches the new element and its responsive counterpart.
   const SELECTORS = Object.freeze({
-    tweet: 'article[role="none"], article:has([data-engagement-action="reply"])',
-    userCell: 'div[role="link"][data-href]:not([data-href*="/status/"]):has(span.inline-grid > button[data-slot="xds-button"])',
-    userCellActionButton: 'span.inline-grid > button[data-slot="xds-button"]',
-    caretButton: 'button[data-slot="xds-menu-trigger"]:not([data-engagement-action]):not([data-engagement-action] *)',
-    grokButton: 'button:has(svg[data-icon="icon-logo-grok"])',
-    actionBar: '[role="group"]:has([data-engagement-action="reply"])',
-    replyAction: '[data-engagement-action="reply"]',
-    profileActionsButton: '[class*="profile-avatar-size"] button[data-slot="xds-menu-trigger"]',
-    blockMenuItem: '[role="menuitem"]:has(svg[data-icon="icon-block"])',
-    blockConfirmButton: '[role="dialog"] button[data-slot="xds-button"].bg-btn-destructive',
+    tweet: 'article[data-testid="tweet"], article[role="none"], article:has([data-engagement-action="reply"])',
+    userCell: 'button[data-testid="UserCell"], div[role="link"][data-href]:not([data-href*="/status/"]):has(span.inline-grid > button[data-slot="xds-button"])',
+    userCellActionButton: 'span.inline-grid > button[data-slot="xds-button"], button[data-testid$="-follow"], button[data-testid$="-unfollow"]',
+    caretButton: 'button[data-testid="caret"], button[data-slot="xds-menu-trigger"]:not([data-engagement-action]):not([data-engagement-action] *)',
+    grokButton: 'button[aria-label*="Grok"], button:has(svg[data-icon="icon-logo-grok"])',
+    actionBar: '[role="group"]:has([data-testid="reply"]), [role="group"]:has([data-engagement-action="reply"])',
+    replyAction: '[data-testid="reply"], [data-engagement-action="reply"]',
+    profileActionsButton: 'button[data-testid="userActions"], [class*="profile-avatar-size"] button[data-slot="xds-menu-trigger"]',
+    blockMenuItem: '[data-testid="block"], [role="menuitem"]:has(svg[data-icon="icon-block"])',
+    blockConfirmButton: '[data-testid="confirmationSheetConfirm"], [role="dialog"] button[data-slot="xds-button"].bg-btn-destructive',
     permalink: 'a[href*="/status/"]',
-    profileLink: '[id$="-author"] a[href^="/"]:not([href*="/status/"])',
+    profileLink: '[data-testid="User-Name"] a[href^="/"]:not([href*="/status/"]), [id$="-author"] a[href^="/"]:not([href*="/status/"])',
     avatarContainer: 'img[alt^="@"]',
-    tweetText: '[id$="-text"]'
+    tweetText: '[data-testid="tweetText"], [id$="-text"]'
   });
   const BUTTON_KINDS = Object.freeze({
     native: 'native',
@@ -208,7 +209,14 @@
       return dataHrefScreenName;
     }
 
-    const permalink = queryOwnTweetElement(tweet, SELECTORS.permalink);
+    const isUserCell = typeof tweet?.matches === 'function'
+      ? tweet.matches(SELECTORS.userCell)
+      : tweet?.getAttribute?.('data-testid') === 'UserCell';
+    const queryRootElement = (selector) => (isUserCell
+      ? tweet.querySelector(selector) || null
+      : queryOwnTweetElement(tweet, selector));
+
+    const permalink = queryRootElement(SELECTORS.permalink);
     const permalinkScreenName = extractScreenNameFromHref(
       permalink?.getAttribute?.('href') || permalink?.href || ''
     );
@@ -217,7 +225,7 @@
       return permalinkScreenName;
     }
 
-    const profileLink = queryOwnTweetElement(tweet, SELECTORS.profileLink);
+    const profileLink = queryRootElement(SELECTORS.profileLink);
     const profileScreenName = extractScreenNameFromHref(
       profileLink?.getAttribute?.('href') || profileLink?.href || ''
     );
@@ -226,12 +234,21 @@
       return profileScreenName;
     }
 
-    const avatarContainer = queryOwnTweetElement(tweet, SELECTORS.avatarContainer);
+    const avatarContainer = queryRootElement(SELECTORS.avatarContainer);
     const avatarAlt = avatarContainer?.getAttribute?.('alt') || '';
     const avatarMatch = /^@(.+)$/.exec(avatarAlt.trim());
     const avatarScreenName = avatarMatch ? avatarMatch[1] : '';
 
-    return USERNAME_PATTERN.test(avatarScreenName) ? avatarScreenName : null;
+    if (USERNAME_PATTERN.test(avatarScreenName)) {
+      return avatarScreenName;
+    }
+
+    const legacyAvatarContainer = queryRootElement('[data-testid^="UserAvatar-Container-"]');
+    const legacyAvatarTestId = legacyAvatarContainer?.getAttribute?.('data-testid') || '';
+    const legacyAvatarMatch = /^UserAvatar-Container-(.+)$/.exec(legacyAvatarTestId.trim());
+    const legacyAvatarScreenName = legacyAvatarMatch ? legacyAvatarMatch[1] : '';
+
+    return USERNAME_PATTERN.test(legacyAvatarScreenName) ? legacyAvatarScreenName : null;
   }
 
   function readScreenNameFromProfilePage(documentRef = document) {
