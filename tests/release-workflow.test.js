@@ -16,10 +16,10 @@ test("normalizeTagName accepts version tags with and without v prefix", () => {
 });
 
 test("validateReleaseTag matches the manifest version", () => {
-  assert.deepEqual(validateReleaseTag("v0.3.3"), {
-    manifestVersion: "0.3.3",
-    normalizedTag: "0.3.3",
-    tagName: "v0.3.3"
+  assert.deepEqual(validateReleaseTag("v0.3.4"), {
+    manifestVersion: "0.3.4",
+    normalizedTag: "0.3.4",
+    tagName: "v0.3.4"
   });
   assert.throws(() => validateReleaseTag("v0.1.1"), /does not match/);
 });
